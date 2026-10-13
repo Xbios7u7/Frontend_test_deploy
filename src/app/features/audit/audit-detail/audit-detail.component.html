@@ -1,0 +1,78 @@
+<div class="page fade-in">
+  <div *ngIf="alert" class="alert" [class.alert--success]="alert.type === 'success'" [class.alert--error]="alert.type === 'error'">
+    <span class="material-icons">{{ alert.type === 'success' ? 'check_circle' : 'error' }}</span>
+    {{ alert.message }}
+  </div>
+
+  <app-page-header
+    title="Detalle de Auditoría"
+    [subtitle]="auditLog?.action ?? logId"
+    buttonLabel="Volver a la lista"
+    buttonIcon="arrow_back"
+    (buttonClick)="back()"
+  />
+
+  <div *ngIf="isLoading" class="loading-card card">
+    <div class="spinner"></div>
+    <span>Cargando detalle del registro...</span>
+  </div>
+
+  <div *ngIf="!isLoading && auditLog" class="detail-grid">
+    <!-- Información general -->
+    <div class="card">
+      <h3 class="card-title">
+        <span class="material-icons">info</span>
+        Información del Evento
+      </h3>
+
+      <div class="info-list">
+        <div class="info-item">
+          <span class="info-item__label">ID de Registro</span>
+          <span class="info-item__val mono">{{ auditLog.id }}</span>
+        </div>
+
+        <div class="info-item">
+          <span class="info-item__label">Acción</span>
+          <span class="action-chip">{{ auditLog.action }}</span>
+        </div>
+
+        <div class="info-item">
+          <span class="info-item__label">Entidad</span>
+          <span class="entity-badge">{{ auditLog.entity }}</span>
+        </div>
+
+        <div class="info-item">
+          <span class="info-item__label">ID de Entidad</span>
+          <span class="info-item__val mono">{{ auditLog.entityId || '—' }}</span>
+        </div>
+
+        <div class="info-item">
+          <span class="info-item__label">ID de Usuario</span>
+          <span class="info-item__val mono">{{ auditLog.userId || '— (Sistema)' }}</span>
+        </div>
+
+        <div class="info-item">
+          <span class="info-item__label">ID de Área</span>
+          <span class="info-item__val mono">{{ auditLog.areaId || '—' }}</span>
+        </div>
+
+        <div class="info-item">
+          <span class="info-item__label">Fecha y Hora</span>
+          <span class="info-item__val">{{ auditLog.createdAt | date:'dd/MM/yyyy HH:mm:ss' }}</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Metadata / Payload -->
+    <div class="card">
+      <h3 class="card-title">
+        <span class="material-icons">data_object</span>
+        Metadatos del Evento (Payload)
+      </h3>
+
+      <div class="json-container">
+        <pre class="json-viewer"><code>{{ formatJson(auditLog.metadata) }}</code></pre>
+      </div>
+    </div>
+  </div>
+</div>

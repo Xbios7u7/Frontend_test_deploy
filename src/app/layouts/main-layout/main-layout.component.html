@@ -1,0 +1,208 @@
+<div class="layout">
+  <!-- Sidebar -->
+  <aside class="sidebar" [class.sidebar--collapsed]="collapsed()">
+    <div class="sidebar__header">
+      <div class="sidebar__logo">
+        <mat-icon class="sidebar__logo-icon">hub</mat-icon>
+        @if (!collapsed()) {
+          <span class="sidebar__logo-text gradient-text">SGAR</span>
+        }
+      </div>
+      <button mat-icon-button (click)="toggleSidebar()" class="sidebar__toggle">
+        <mat-icon>{{ collapsed() ? 'chevron_right' : 'chevron_left' }}</mat-icon>
+      </button>
+    </div>
+
+    <!-- Role Tag (visible when expanded) -->
+    @if (!collapsed()) {
+      <div class="sidebar__role-tag-wrapper">
+        <span class="role-tag" [class]="roleBadge().class">
+          {{ roleBadge().label }}
+        </span>
+      </div>
+    }
+
+    <nav class="sidebar__nav">
+      @for (section of filteredSections(); track section.title) {
+        <!-- Section title (solo visible si expanded y más de 1 sección) -->
+        @if (!collapsed() && filteredSections().length > 1) {
+          <span class="sidebar__section-title">{{ section.title }}</span>
+        }
+        @for (item of section.items; track item.route) {
+          <a
+            class="sidebar__link"
+            [routerLink]="item.route"
+            routerLinkActive="sidebar__link--active"
+            [routerLinkActiveOptions]="{ exact: item.route === '/dashboard' }"
+            [matTooltip]="collapsed() ? item.label : ''"
+            matTooltipPosition="right"
+          >
+            <mat-icon class="sidebar__link-icon">{{ item.icon }}</mat-icon>
+            @if (!collapsed()) {
+              <span class="sidebar__link-label">{{ item.label }}</span>
+            }
+          </a>
+        }
+      }
+    </nav>
+
+    <div class="sidebar__footer">
+      <mat-divider></mat-divider>
+      <a
+        class="sidebar__link"
+        routerLink="/terms"
+        [matTooltip]="collapsed() ? 'Términos y Condiciones' : ''"
+        matTooltipPosition="right"
+      >
+        <mat-icon class="sidebar__link-icon">gavel</mat-icon>
+        @if (!collapsed()) {
+          <span class="sidebar__link-label">Términos</span>
+        }
+      </a>
+      <a
+        class="sidebar__link sidebar__link--logout"
+        (click)="authService.logout()"
+        [matTooltip]="collapsed() ? 'Cerrar sesión' : ''"
+        matTooltipPosition="right"
+      >
+        <mat-icon class="sidebar__link-icon">logout</mat-icon>
+        @if (!collapsed()) {
+          <span class="sidebar__link-label">Cerrar sesión</span>
+        }
+      </a>
+    </div>
+  </aside>
+
+  <!-- Main Content -->
+  <div class="main">
+    <!-- Top Bar -->
+    <header class="topbar">
+      <div class="topbar__left">
+        <h1 class="topbar__title">SGAR — Sistema de Gestión</h1>
+      </div>
+      <div class="topbar__right">
+        <!-- Area name for area admins -->
+        @if (authService.isAreaAdmin()) {
+          <span class="topbar__area-name">
+            <mat-icon class="topbar__area-icon">domain</mat-icon>
+            {{ areaDisplayName() }}
+          </span>
+        }
+        <button mat-icon-button [matMenuTriggerFor]="userMenu" class="topbar__avatar-btn">
+          @if (authService.user()?.avatarUrl) {
+            <img [src]="authService.user()!.avatarUrl!" [alt]="authService.user()!.name" class="topbar__avatar" />
+          } @else {
+            <mat-icon>account_circle</mat-icon>
+          }
+        </button>
+        <mat-menu #userMenu="matMenu">
+          <div class="user-menu-header">
+            <p class="user-menu-header__name">{{ authService.user()?.name }}</p>
+            <p class="user-menu-header__email">{{ authService.user()?.email }}</p>
+            <p class="user-menu-header__role">
+              <span class="role-tag role-tag--sm" [class]="roleBadge().class">{{ roleBadge().label }}</span>
+            </p>
+          </div>
+          <button mat-menu-item (click)="openAvatarModal()">
+            <mat-icon>photo_camera</mat-icon>
+            <span>Cambiar mi avatar</span>
+          </button>
+          <a mat-menu-item routerLink="/terms">
+            <mat-icon>gavel</mat-icon>
+            <span>Términos y Condiciones</span>
+          </a>
+          <mat-divider></mat-divider>
+          <button mat-menu-item (click)="authService.logout()">
+            <mat-icon>logout</mat-icon>
+            <span>Cerrar sesión</span>
+          </button>
+        </mat-menu>
+      </div>
+    </header>
+
+    <!-- Page Content -->
+    <main class="content">
+      <router-outlet />
+    </main>
+  </div>
+</div>
+
+<!-- Modal Cambiar Avatar -->
+<div *ngIf="isAvatarModalOpen()" class="modal-backdrop" (click)="closeAvatarModal()">
+  <div class="modal-dialog" (click)="$event.stopPropagation()">
+    <div class="modal-header">
+      <h3 class="modal-title">Mi Avatar</h3>
+      <button mat-icon-button (click)="closeAvatarModal()" class="modal-close-btn">
+        <mat-icon>close</mat-icon>
+      </button>
+    </div>
+
+    <div class="modal-body">
+      <div *ngIf="avatarModalError" class="modal-alert modal-alert--error">
+        <mat-icon class="modal-alert__icon">error</mat-icon>
+        {{ avatarModalError }}
+      </div>
+
+      <div class="avatar-modal-preview-wrapper">
+        <div class="avatar-modal-preview">
+          <img *ngIf="avatarPreview()" [src]="avatarPreview()" alt="Avatar" class="avatar-modal-img" />
+          <div *ngIf="!avatarPreview()" class="avatar-modal-placeholder">
+            <mat-icon>account_circle</mat-icon>
+          </div>
+        </div>
+      </div>
+
+      <p class="avatar-modal-hint">
+        Sube una imagen para tu foto de perfil. Formatos admitidos: JPEG, PNG o WebP. Máximo 5 MB.
+      </p>
+
+      <div class="avatar-modal-file-select">
+        <label class="avatar-file-label">
+          <mat-icon>cloud_upload</mat-icon>
+          <span>{{ selectedFile ? selectedFile.name : 'Elegir nueva imagen' }}</span>
+          <input
+            type="file"
+            accept="image/jpeg,image/png,image/webp"
+            (change)="onAvatarSelected($event)"
+            class="avatar-file-input"
+          />
+        </label>
+      </div>
+    </div>
+
+    <div class="modal-footer">
+      <button
+        *ngIf="avatarPreview()"
+        type="button"
+        mat-button
+        color="warn"
+        (click)="deleteAvatar()"
+        [disabled]="isUploadingAvatar()"
+      >
+        <mat-icon>delete</mat-icon>
+        Quitar foto
+      </button>
+
+      <div class="modal-footer-spacer"></div>
+
+      <button
+        type="button"
+        mat-button
+        (click)="closeAvatarModal()"
+        [disabled]="isUploadingAvatar()"
+      >
+        Cancelar
+      </button>
+
+      <button
+        type="button"
+        mat-raised-button
+        color="primary"
+        (click)="saveAvatar()"
+        [disabled]="!selectedFile || isUploadingAvatar()"
+      >
+        {{ isUploadingAvatar() ? 'Guardando...' : 'Guardar' }}
+      </button>
+    </div>
+  </div>
+</div>

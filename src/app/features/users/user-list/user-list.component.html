@@ -1,0 +1,293 @@
+<div class="page fade-in">
+
+  <!-- Alertas -->
+  <div *ngIf="alert" class="alert" [class.alert--success]="alert.type === 'success'" [class.alert--error]="alert.type === 'error'">
+    <span class="material-icons">{{ alert.type === 'success' ? 'check_circle' : 'error' }}</span>
+    {{ alert.message }}
+  </div>
+
+  <!-- Header -->
+  <app-page-header
+    [title]="pageTitle"
+    [subtitle]="pageSubtitle"
+    [buttonLabel]="canCreate ? 'Nuevo Usuario' : ''"
+    buttonIcon="person_add"
+    (buttonClick)="openCreateModal()"
+  />
+
+  <!-- Filtros -->
+  <div class="filters">
+    <div class="search-box">
+      <span class="material-icons search-box__icon">search</span>
+      <input
+        class="search-box__input"
+        type="text"
+        placeholder="Buscar por nombre o email..."
+        [ngModel]="searchTerm"
+        (ngModelChange)="onSearch($event)"
+      />
+    </div>
+
+    <select class="filter-select" (change)="onFilterChange($any($event.target).value)">
+      <option value="">Todos los estados</option>
+      <option value="true">Activos</option>
+      <option value="false">Inactivos</option>
+    </select>
+  </div>
+
+  <!-- Tabla -->
+  <div class="card">
+
+    <!-- Loading -->
+    <div *ngIf="isLoading" class="loading">
+      <div class="spinner"></div>
+      <span>Cargando usuarios...</span>
+    </div>
+
+    <!-- Tabla de datos -->
+    <div *ngIf="!isLoading" class="table-wrapper">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Nombre</th>
+            <th>Email</th>
+            <th>Rol</th>
+            <th>Estado</th>
+            <th>Último acceso</th>
+            <th>Acciones</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr *ngFor="let user of users; trackBy: trackById">
+            <td>
+              <div class="user-cell">
+                <img
+                  *ngIf="avatarUrls[user.id] || user.avatarUrl"
+                  [src]="avatarUrls[user.id] || user.avatarUrl"
+                  [alt]="user.name"
+                  class="user-avatar"
+                />
+                <div *ngIf="!avatarUrls[user.id] && !user.avatarUrl" class="user-avatar user-avatar--placeholder">
+                  {{ user.name.charAt(0).toUpperCase() }}
+                </div>
+                <span class="user-name">{{ user.name }}</span>
+              </div>
+            </td>
+            <td class="text-muted">{{ user.email }}</td>
+            <td>
+              <span class="role-chip">Rol {{ user.roleId }}</span>
+            </td>
+            <td>
+              <app-status-badge [isActive]="user.isActive" />
+            </td>
+            <td class="text-muted text-sm">
+              {{ user.lastLoginAt ? (user.lastLoginAt | date:'dd/MM/yy HH:mm') : 'Nunca' }}
+            </td>
+            <td>
+              <div class="actions">
+                <button
+                  class="btn-icon btn-icon--detail"
+                  title="Ver detalles"
+                  (click)="openViewModal(user)"
+                >
+                  <span class="material-icons">visibility</span>
+                </button>
+                <button
+                  class="btn-icon btn-icon--edit"
+                  title="Editar"
+                  (click)="openEditModal(user)"
+                >
+                  <span class="material-icons">edit</span>
+                </button>
+                <button
+                  class="btn-icon"
+                  [class.btn-icon--deactivate]="user.isActive"
+                  [class.btn-icon--activate]="!user.isActive"
+                  [disabled]="isToggling[user.id]"
+                  [title]="user.isActive ? 'Desactivar' : 'Activar'"
+                  (click)="toggleUser(user)"
+                >
+                  <span class="material-icons">{{ user.isActive ? 'toggle_on' : 'toggle_off' }}</span>
+                </button>
+                <button
+                  class="btn-icon btn-icon--delete"
+                  [disabled]="isDeleting[user.id]"
+                  title="Eliminar"
+                  (click)="deleteUser(user)"
+                >
+                  <span class="material-icons">delete</span>
+                </button>
+              </div>
+            </td>
+          </tr>
+
+          <!-- Sin resultados -->
+          <tr *ngIf="users.length === 0">
+            <td colspan="6" class="no-data">
+              <span class="material-icons">person_off</span>
+              <span>No se encontraron usuarios</span>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <!-- Paginación -->
+    <div *ngIf="!isLoading && totalPages > 1" class="pagination">
+      <span class="pagination__info">{{ (page - 1) * limit + 1 }}–{{ [page * limit, total] | slice:0:1 }} de {{ total }}</span>
+      <div class="pagination__controls">
+        <button class="pagination__btn" [disabled]="page === 1" (click)="goToPage(page - 1)">
+          <span class="material-icons">chevron_left</span>
+        </button>
+        <button
+          *ngFor="let p of pages"
+          class="pagination__btn pagination__btn--page"
+          [class.pagination__btn--active]="p === page"
+          (click)="goToPage(p)"
+        >
+          {{ p }}
+        </button>
+        <button class="pagination__btn" [disabled]="page === totalPages" (click)="goToPage(page + 1)">
+          <span class="material-icons">chevron_right</span>
+        </button>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- Modal emergente para Ver, Crear y Editar Usuario -->
+  <div *ngIf="isModalOpen" class="app-modal-overlay" (click)="onBackdropClick($event)">
+    <div class="app-modal-dialog" (click)="$event.stopPropagation()">
+      <!-- Header del modal -->
+      <div class="app-modal-header">
+        <div class="app-modal-title-group">
+          <div class="app-modal-icon-badge">
+            <span class="material-icons">
+              {{ modalMode === 'view' ? 'person' : (modalMode === 'edit' ? 'manage_accounts' : 'person_add') }}
+            </span>
+          </div>
+          <div>
+            <h2 class="app-modal-title">
+              {{ modalMode === 'view' ? 'Detalle de Usuario' : (modalMode === 'edit' ? 'Editar Usuario' : 'Nuevo Usuario') }}
+            </h2>
+            <p class="app-modal-subtitle">
+              {{ modalMode === 'view' ? selectedUser?.email : (modalMode === 'edit' ? 'Modifica los datos del usuario' : 'Completa los campos para registrar un usuario') }}
+            </p>
+          </div>
+        </div>
+        <button type="button" class="app-modal-close-btn" (click)="closeModal()" title="Cerrar ventana">
+          <span class="material-icons">close</span>
+        </button>
+      </div>
+
+      <!-- Contenido del modal -->
+      <div class="app-modal-body">
+        <!-- MODO DETALLE / VIEW -->
+        <div *ngIf="modalMode === 'view' && selectedUser" class="app-detail-grid">
+          <div class="app-detail-item app-detail-item--full">
+            <span class="app-detail-label">Nombre Completo</span>
+            <span class="app-detail-value">{{ selectedUser.name }}</span>
+          </div>
+          <div class="app-detail-item">
+            <span class="app-detail-label">Correo Electrónico</span>
+            <span class="app-detail-value">{{ selectedUser.email }}</span>
+          </div>
+          <div class="app-detail-item">
+            <span class="app-detail-label">Rol Asignado</span>
+            <span class="app-detail-value">{{ getRoleName(selectedUser.roleId) }}</span>
+          </div>
+          <div class="app-detail-item">
+            <span class="app-detail-label">Área</span>
+            <span class="app-detail-value">{{ getAreaName(selectedUser.areaId) }}</span>
+          </div>
+          <div class="app-detail-item">
+            <span class="app-detail-label">Estado</span>
+            <span class="app-detail-value">
+              <app-status-badge [isActive]="selectedUser.isActive" />
+            </span>
+          </div>
+          <div class="app-detail-item">
+            <span class="app-detail-label">Último Acceso</span>
+            <span class="app-detail-value">{{ selectedUser.lastLoginAt ? (selectedUser.lastLoginAt | date:'dd/MM/yyyy HH:mm') : 'Nunca' }}</span>
+          </div>
+          <div class="app-detail-item">
+            <span class="app-detail-label">Fecha de Registro</span>
+            <span class="app-detail-value">{{ selectedUser.createdAt ? (selectedUser.createdAt | date:'dd/MM/yyyy') : '—' }}</span>
+          </div>
+
+          <div class="app-modal-actions" style="grid-column: 1 / -1;">
+            <button type="button" class="app-btn app-btn--secondary" (click)="closeModal()">Cerrar</button>
+            <button type="button" class="app-btn app-btn--primary" (click)="openEditModal(selectedUser)">
+              <span class="material-icons" style="font-size: 18px;">edit</span>
+              Editar
+            </button>
+          </div>
+        </div>
+
+        <!-- MODO FORMULARIO / CREATE & EDIT -->
+        <form *ngIf="modalMode !== 'view'" [formGroup]="userForm" (ngSubmit)="saveUserModal()" novalidate>
+          <div class="form-grid">
+            <div class="field field--full">
+              <label class="field__label" for="userName">Nombre Completo *</label>
+              <input
+                id="userName"
+                class="field__input"
+                [class.field__input--error]="isInvalid('name')"
+                formControlName="name"
+                placeholder="Ej: Juan Pérez"
+                type="text"
+              />
+              <span *ngIf="isInvalid('name')" class="field__error">{{ getError('name') }}</span>
+            </div>
+
+            <div class="field field--full">
+              <label class="field__label" for="userEmail">Correo Electrónico *</label>
+              <input
+                id="userEmail"
+                class="field__input"
+                [class.field__input--error]="isInvalid('email')"
+                formControlName="email"
+                placeholder="ejemplo@correo.com"
+                type="email"
+              />
+              <span *ngIf="isInvalid('email')" class="field__error">{{ getError('email') }}</span>
+            </div>
+
+            <div class="field">
+              <label class="field__label" for="userRoleId">Rol *</label>
+              <select
+                id="userRoleId"
+                class="field__select"
+                [class.field__input--error]="isInvalid('roleId')"
+                formControlName="roleId"
+              >
+                <option [ngValue]="null" disabled>Selecciona un rol</option>
+                <option *ngFor="let r of roles" [ngValue]="r.id">{{ r.name }}</option>
+              </select>
+              <span *ngIf="isInvalid('roleId')" class="field__error">{{ getError('roleId') }}</span>
+            </div>
+
+            <div class="field" *ngIf="!isAreaScoped">
+              <label class="field__label" for="userAreaId">Área</label>
+              <select
+                id="userAreaId"
+                class="field__select"
+                formControlName="areaId"
+              >
+                <option [ngValue]="null">Sin área asignada</option>
+                <option *ngFor="let a of areas" [ngValue]="a.id">{{ a.name }}</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="app-modal-actions">
+            <button type="button" class="app-btn app-btn--secondary" (click)="closeModal()">Cancelar</button>
+            <button type="submit" class="app-btn app-btn--primary" [disabled]="userForm.invalid || isSaving">
+              {{ isSaving ? 'Guardando...' : (modalMode === 'edit' ? 'Guardar Cambios' : 'Crear Usuario') }}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>

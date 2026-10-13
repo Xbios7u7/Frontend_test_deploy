@@ -1,0 +1,40 @@
+<div class="page fade-in">
+  <div *ngIf="alert" class="alert" [class.alert--success]="alert.type === 'success'" [class.alert--error]="alert.type === 'error'">
+    <span class="material-icons">{{ alert.type === 'success' ? 'check_circle' : 'error' }}</span>
+    {{ alert.message }}
+  </div>
+  <app-page-header [title]="isEditMode ? 'Editar Permiso' : 'Nuevo Permiso'"
+    buttonLabel="Cancelar" buttonIcon="arrow_back" (buttonClick)="cancel()" />
+  <div class="card">
+    <div *ngIf="isLoading" class="loading"><div class="spinner"></div></div>
+    <form *ngIf="!isLoading" [formGroup]="form" (ngSubmit)="save()" novalidate>
+      <div class="form-grid">
+        <div class="field">
+          <label class="field__label" for="key">Clave *<span class="field__hint">(ej: users.read)</span></label>
+          <input id="key" class="field__input" [class.field__input--error]="isInvalid('key')"
+            formControlName="key" placeholder="modulo.accion" type="text" />
+          <span *ngIf="isInvalid('key')" class="field__error">{{ getError('key') }}</span>
+        </div>
+        <div class="field">
+          <label class="field__label" for="name">Nombre *</label>
+          <input id="name" class="field__input" [class.field__input--error]="isInvalid('name')"
+            formControlName="name" placeholder="Ej: Consultar usuarios" type="text" />
+          <span *ngIf="isInvalid('name')" class="field__error">{{ getError('name') }}</span>
+        </div>
+        <div class="field">
+          <label class="field__label" for="module">Módulo *</label>
+          <input id="module" class="field__input" [class.field__input--error]="isInvalid('module')"
+            formControlName="module" placeholder="Ej: users" type="text" />
+          <span *ngIf="isInvalid('module')" class="field__error">{{ getError('module') }}</span>
+        </div>
+      </div>
+      <div class="form-actions">
+        <button type="button" class="btn btn--secondary" (click)="cancel()">Cancelar</button>
+        <button type="submit" class="btn btn--primary" [disabled]="form.invalid || isSaving">
+          <span *ngIf="isSaving" class="btn-spinner"></span>
+          {{ isSaving ? 'Guardando...' : (isEditMode ? 'Actualizar' : 'Crear Permiso') }}
+        </button>
+      </div>
+    </form>
+  </div>
+</div>

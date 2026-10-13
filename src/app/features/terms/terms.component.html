@@ -1,0 +1,257 @@
+<div class="terms-container fade-in">
+  <!-- Header / Barra Superior -->
+  <header class="terms-header glass-card">
+    <div class="terms-header__left">
+      <div class="terms-header__logo">
+        <mat-icon class="logo-icon">gavel</mat-icon>
+        <span class="logo-text gradient-text">SGAR</span>
+      </div>
+      <div class="terms-header__meta">
+        <h1 class="terms-header__title">Términos y Condiciones de Uso</h1>
+        <p class="terms-header__subtitle">
+          Sistema de Gestión y Almacenamiento de Recursos Institucionales &bull; Versión {{ version }} (Actualizado: {{ lastUpdated }})
+        </p>
+      </div>
+    </div>
+    <div class="terms-header__actions">
+      <button mat-stroked-button (click)="printTerms()" class="action-btn">
+        <mat-icon>print</mat-icon>
+        <span>Imprimir</span>
+      </button>
+      <button mat-flat-button color="primary" (click)="goBack()" class="action-btn">
+        <mat-icon>arrow_back</mat-icon>
+        <span>{{ authService.isAuthenticated() ? 'Volver al Sistema' : 'Volver al Login' }}</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Cuerpo Principal -->
+  <main class="terms-content">
+    <aside class="terms-toc glass-card">
+      <h3 class="toc-title">Índice de Secciones</h3>
+      <nav class="toc-nav">
+        <a href="#sec-1" class="toc-link">1. Objeto y Alcance</a>
+        <a href="#sec-2" class="toc-link">2. Identidad y Autenticación</a>
+        <a href="#sec-3" class="toc-link">3. Seguridad: JWT y Cookies</a>
+        <a href="#sec-4" class="toc-link">4. Matriz de Roles y Accesos</a>
+        <a href="#sec-5" class="toc-link">5. Almacenamiento en AWS S3</a>
+        <a href="#sec-6" class="toc-link">6. Auditoría y Trazabilidad</a>
+        <a href="#sec-7" class="toc-link">7. Privacidad y Datos</a>
+        <a href="#sec-8" class="toc-link">8. Responsabilidades y Sanciones</a>
+        <a href="#sec-9" class="toc-link">9. Contacto y Soporte</a>
+      </nav>
+
+      <div class="toc-badge-box">
+        <mat-icon class="shield-icon">verified_user</mat-icon>
+        <div class="badge-text">
+          <strong>Seguridad SGAR</strong>
+          <span>Cifrado TLS + JWT Seguro</span>
+        </div>
+      </div>
+    </aside>
+
+    <article class="terms-article glass-card">
+      <!-- Sección 1 -->
+      <section id="sec-1" class="terms-section">
+        <div class="section-badge">01</div>
+        <div class="section-body">
+          <h2 class="section-title">1. Objeto y Alcance del SGAR</h2>
+          <p>
+            El presente instrumento establece las condiciones vinculantes de uso del <strong>Sistema de Gestión y Almacenamiento de Recursos (SGAR)</strong>. La plataforma tiene por objeto centralizar, gestionar, auditar y custodiar los activos digitales y recursos multimedia institucionales bajo una arquitectura de microservicios moderna y escalable.
+          </p>
+          <p>
+            Al ingresar o interactuar con cualquier microservicio o interfaz del SGAR, el usuario manifiesta su conformidad plena y sin reservas con todas las disposiciones contenidas en este documento.
+          </p>
+        </div>
+      </section>
+
+      <mat-divider></mat-divider>
+
+      <!-- Sección 2 -->
+      <section id="sec-2" class="terms-section">
+        <div class="section-badge">02</div>
+        <div class="section-body">
+          <h2 class="section-title">2. Identidad, Cuentas de Usuario y Autenticación Federada</h2>
+          <p>
+            El acceso al SGAR se realiza exclusivamente mediante mecanismos de identidad corporativa y federada (Google Workspace OAuth 2.0 / OpenID Connect) o cuentas autorizadas por el equipo de administración institucional.
+          </p>
+          <ul class="styled-list">
+            <li><strong>Intransferibilidad:</strong> Las credenciales y cuentas de acceso son estrictamente personales e intransferibles. Queda prohibida la cesión de accesos a terceros.</li>
+            <li><strong>Veracidad de la Información:</strong> Los datos del perfil (nombre, correo institucional y pertenencia a área) deben mantenerse actualizados y fidedignos.</li>
+            <li><strong>Revocación Automática:</strong> Cualquier indicio de suplantación o compromiso de credenciales facultará al sistema a invalidar de forma inmediata la sesión activa.</li>
+          </ul>
+        </div>
+      </section>
+
+      <mat-divider></mat-divider>
+
+      <!-- Sección 3 -->
+      <section id="sec-3" class="terms-section">
+        <div class="section-badge">03</div>
+        <div class="section-body">
+          <h2 class="section-title">3. Mecanismos de Seguridad: Token JWT y Almacenamiento en Cookie</h2>
+          <p>
+            La plataforma implementa estándares rigurosos de seguridad para la gestión de sesiones digitales mediante <strong>JSON Web Tokens (JWT)</strong> y persistencia en <strong>Cookies seguras</strong>:
+          </p>
+          <div class="highlight-grid">
+            <div class="highlight-card">
+              <mat-icon class="highlight-icon">lock</mat-icon>
+              <h4>Token JWT de Acceso</h4>
+              <p>Emitido tras la autenticación federada, con tiempo de expiración acotado (TTL) y firma criptográfica verificable en cada microservicio a través del API Gateway.</p>
+            </div>
+            <div class="highlight-card">
+              <mat-icon class="highlight-icon">cookie</mat-icon>
+              <h4>Persistencia en Cookie Segura</h4>
+              <p>Los identificadores de sesión y tokens se gestionan con atributos de seguridad <code>SameSite=Strict</code> y directivas <code>Secure</code> (HTTPS) para neutralizar vectores de ataque CSRF y XSS.</p>
+            </div>
+            <div class="highlight-card">
+              <mat-icon class="highlight-icon">sync</mat-icon>
+              <h4>Control de Sesión Centralizado</h4>
+              <p>Las sesiones activas se monitorean en el microservicio de autenticación, permitiendo al usuario y administradores revocar sesiones remotas ante sospechas de fuga.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <mat-divider></mat-divider>
+
+      <!-- Sección 4 -->
+      <section id="sec-4" class="terms-section">
+        <div class="section-badge">04</div>
+        <div class="section-body">
+          <h2 class="section-title">4. Matriz de Roles y Niveles de Acceso (RBAC & Guards)</h2>
+          <p>
+            La navegación y ejecución de operaciones en el frontend están estrictamente gobernadas por el modelo de control de acceso basado en roles (<strong>RBAC</strong>) y custodiadas por <strong>Angular Route Guards (RoleGuard y AuthGuard)</strong>:
+          </p>
+          <div class="roles-table-wrapper">
+            <table class="roles-table">
+              <thead>
+                <tr>
+                  <th>Rol Institucional</th>
+                  <th>Alcance y Responsabilidades</th>
+                  <th>Restricciones Principales</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><span class="role-pill role-pill--superadmin">Superadministrador</span></td>
+                  <td>Administración global de plataforma: creación de áreas, usuarios, roles, asignación de permisos, auditoría completa y recursos.</td>
+                  <td>Deber de reserva absoluta y uso exclusivo para fines de gobierno tecnológico.</td>
+                </tr>
+                <tr>
+                  <td><span class="role-pill role-pill--admin">Administrador de Área</span></td>
+                  <td>Gestión integral de los recursos, categorías y operadores asignados a su unidad o departamento específico.</td>
+                  <td>Sin visibilidad ni potestad sobre recursos o usuarios de otras áreas no autorizadas.</td>
+                </tr>
+                <tr>
+                  <td><span class="role-pill role-pill--operator">Operador / Usuario Normal</span></td>
+                  <td>Carga, edición de metadatos, consulta y descarga de recursos pertenecientes a su catálogo de trabajo.</td>
+                  <td>Sin facultades de gestión de usuarios, roles ni configuración de áreas.</td>
+                </tr>
+                <tr>
+                  <td><span class="role-pill role-pill--auditor">Auditor</span></td>
+                  <td>Revisión de la bitácora inmutable de eventos, monitoreo de anomalías y generación de reportes de cumplimiento.</td>
+                  <td>Acceso de solo lectura; sin privilegios de modificación de recursos ni usuarios.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <mat-divider></mat-divider>
+
+      <!-- Sección 5 -->
+      <section id="sec-5" class="terms-section">
+        <div class="section-badge">05</div>
+        <div class="section-body">
+          <h2 class="section-title">5. Almacenamiento Seguro de Recursos en la Nube (AWS S3)</h2>
+          <p>
+            Los archivos, multimedia y documentos se custodian en repositorios de almacenamiento distribuido en <strong>Amazon Web Services (AWS S3)</strong> mediante enlaces firmados temporalmente (Presigned URLs):
+          </p>
+          <ul class="styled-list">
+            <li><strong>Límites de Carga:</strong> El tamaño máximo permitido por archivo es de <strong>50 MB</strong> para recursos generales y <strong>5 MB</strong> para avatares de perfil.</li>
+            <li><strong>Formatos Admitidos:</strong> Documentos (PDF, DOCX, XLSX), imágenes (JPEG, PNG, WebP) y medios multimedia autorizados por la política de cada área.</li>
+            <li><strong>Contenidos Prohibidos:</strong> Queda terminantemente prohibida la subida de material con derechos de autor vulnerados, ejecutables maliciosos (.exe, .sh, .bat), información clasificada no autorizada o material difamatorio.</li>
+          </ul>
+        </div>
+      </section>
+
+      <mat-divider></mat-divider>
+
+      <!-- Sección 6 -->
+      <section id="sec-6" class="terms-section">
+        <div class="section-badge">06</div>
+        <div class="section-body">
+          <h2 class="section-title">6. Registro Inmutable de Auditoría y Trazabilidad (Apache Kafka)</h2>
+          <p>
+            Por motivos de seguridad, transparencia y cumplimiento normativo, <strong>todas las acciones relevantes</strong> dentro del SGAR son registradas en el microservicio de auditoría mediante bus de eventos distribuido (<strong>Apache Kafka / RabbitMQ</strong>).
+          </p>
+          <p>
+            Dicho registro incluye: identidad del usuario, dirección IP de origen, user-agent, recurso afectado, tipo de evento (creación, edición, eliminación, inicio de sesión) y marca de tiempo exacta (timestamp UTC). Los registros de auditoría son inmutables y no pueden ser alterados por ningún usuario del sistema.
+          </p>
+        </div>
+      </section>
+
+      <mat-divider></mat-divider>
+
+      <!-- Sección 7 -->
+      <section id="sec-7" class="terms-section">
+        <div class="section-badge">07</div>
+        <div class="section-body">
+          <h2 class="section-title">7. Privacidad y Protección de Datos Institucionales</h2>
+          <p>
+            El SGAR garantiza que los datos personales (nombre, correo electrónico, imagen de perfil) solo se utilizarán para la identificación y funcionamiento operativo de la plataforma. Ningún dato será comercializado, cedido ni transferido a entidades ajenas a la institución.
+          </p>
+        </div>
+      </section>
+
+      <mat-divider></mat-divider>
+
+      <!-- Sección 8 -->
+      <section id="sec-8" class="terms-section">
+        <div class="section-badge">08</div>
+        <div class="section-body">
+          <h2 class="section-title">8. Responsabilidades y Sanciones por Uso Indebido</h2>
+          <p>
+            El uso indebido del SGAR, incluyendo pero no limitado a: intentos de elusión de Guards de seguridad, inyección de código, extracción masiva no autorizada de recursos o uso de credenciales ajenas, constituirá causal suficiente para la <strong>revocación inmediata del acceso</strong> y la aplicación de las medidas administrativas y disciplinarias pertinentes.
+          </p>
+        </div>
+      </section>
+
+      <mat-divider></mat-divider>
+
+      <!-- Sección 9 -->
+      <section id="sec-9" class="terms-section">
+        <div class="section-badge">09</div>
+        <div class="section-body">
+          <h2 class="section-title">9. Mesa de Ayuda y Contacto Institucional</h2>
+          <p>
+            Para consultas relacionadas con estos términos, reporte de vulnerabilidades o solicitud de asignación de roles y permisos adicionales, contactar al equipo de soporte tecnológico a través de los canales oficiales institucionales:
+          </p>
+          <div class="contact-box">
+            <div class="contact-item">
+              <mat-icon>mail</mat-icon>
+              <span>soporte.sgar&#64;institucional.cl</span>
+            </div>
+            <div class="contact-item">
+              <mat-icon>security</mat-icon>
+              <span>Equipo de Seguridad y Arquitectura Cloud</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Footer del artículo -->
+      <footer class="article-footer">
+        <p class="footer-note">
+          &copy; {{ lastUpdated.split(' ')[4] || '2026' }} SGAR — Sistema de Gestión de Recursos. Todos los derechos reservados.
+        </p>
+        <button mat-flat-button color="primary" (click)="goBack()">
+          <mat-icon>check_circle</mat-icon>
+          <span>Entendido y de Acuerdo</span>
+        </button>
+      </footer>
+    </article>
+  </main>
+</div>

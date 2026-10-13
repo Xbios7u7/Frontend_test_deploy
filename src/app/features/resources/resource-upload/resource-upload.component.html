@@ -1,0 +1,143 @@
+<div class="page fade-in">
+  <div *ngIf="alert" class="alert" [class.alert--success]="alert.type === 'success'" [class.alert--error]="alert.type === 'error'">
+    <span class="material-icons">{{ alert.type === 'success' ? 'check_circle' : 'error' }}</span>
+    {{ alert.message }}
+  </div>
+
+  <app-page-header title="Subir Archivo" [subtitle]="resource?.name ?? 'Recurso'"
+    buttonLabel="Volver" buttonIcon="arrow_back" (buttonClick)="back()" />
+
+  <div *ngIf="isLoading" class="card loading-card"><div class="spinner"></div></div>
+
+  <div *ngIf="!isLoading && resource" class="upload-grid">
+
+    <!-- ── Archivo principal ── -->
+    <div class="card upload-card">
+      <div class="card-header-flex">
+        <h3 class="card-title">
+          <span class="material-icons">attach_file</span>
+          Archivo principal
+        </h3>
+        <button *ngIf="resource.originalFileName" type="button" class="btn-text-danger" (click)="removeFile()" title="Eliminar archivo">
+          <span class="material-icons">delete</span> Eliminar
+        </button>
+      </div>
+
+      <!-- Estado actual -->
+      <div *ngIf="resource.originalFileName" class="current-file">
+        <span class="material-icons current-file__file-icon">insert_drive_file</span>
+        <div class="current-file__details">
+          <span class="current-file__name">{{ resource.originalFileName }}</span>
+          <span class="current-file__meta">{{ resource.mimeType }} · {{ formatSize(resource.fileSize) }}</span>
+        </div>
+        <a *ngIf="fileDownloadUrl" [href]="fileDownloadUrl" target="_blank" download class="btn-action-icon" title="Descargar archivo">
+          <span class="material-icons">download</span>
+        </a>
+      </div>
+      <p *ngIf="!resource.originalFileName" class="no-file">Sin archivo subido</p>
+
+      <!-- Zona drop -->
+      <div
+        class="drop-zone"
+        [class.drop-zone--dragging]="isDraggingFile"
+        [class.drop-zone--loading]="isUploadingFile"
+        (dragover)="onFileDragOver($event)"
+        (dragleave)="onFileDragLeave()"
+        (drop)="onFileDrop($event)"
+      >
+        <div *ngIf="!isUploadingFile">
+          <span class="material-icons drop-zone__icon">cloud_upload</span>
+          <p class="drop-zone__text">Arrastra un archivo aquí o</p>
+          <label class="btn btn--primary drop-zone__btn">
+            Seleccionar archivo
+            <input type="file" id="mainFileInput" hidden (change)="onFileSelected($event)" />
+          </label>
+        </div>
+        <div *ngIf="isUploadingFile" class="drop-zone__uploading">
+          <div class="spinner"></div>
+          <span>Subiendo archivo...</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── Imagen de portada ── -->
+    <div class="card upload-card">
+      <div class="card-header-flex">
+        <h3 class="card-title">
+          <span class="material-icons">image</span>
+          Imagen de portada
+        </h3>
+        <button *ngIf="coverPreviewUrl || resource.coverImageUrl" type="button" class="btn-text-danger" (click)="removeCover()" title="Eliminar portada">
+          <span class="material-icons">delete</span> Eliminar
+        </button>
+      </div>
+
+      <!-- Portada actual -->
+      <div *ngIf="coverPreviewUrl || resource.coverImageUrl" class="cover-preview" (click)="openImageViewer(coverPreviewUrl || resource.coverImageUrl)" title="Haz clic para ver la imagen en grande" style="cursor: pointer;">
+        <img [src]="coverPreviewUrl || resource.coverImageUrl" alt="Portada del recurso" class="cover-img" />
+        <div class="cover-preview-overlay">
+          <span class="material-icons">zoom_in</span>
+          <span>Ver imagen</span>
+        </div>
+      </div>
+      <p *ngIf="!coverPreviewUrl && !resource.coverImageUrl" class="no-file">Sin portada</p>
+
+      <!-- Zona drop -->
+      <div
+        class="drop-zone"
+        [class.drop-zone--dragging]="isDraggingCover"
+        [class.drop-zone--loading]="isUploadingCover"
+        (dragover)="onCoverDragOver($event)"
+        (dragleave)="onCoverDragLeave()"
+        (drop)="onCoverDrop($event)"
+      >
+        <div *ngIf="!isUploadingCover">
+          <span class="material-icons drop-zone__icon">add_photo_alternate</span>
+          <p class="drop-zone__text">Arrastra una imagen o</p>
+          <label class="btn btn--primary drop-zone__btn">
+            Seleccionar imagen
+            <input type="file" id="coverImageInput" accept="image/jpeg,image/png,image/webp" hidden (change)="onCoverSelected($event)" />
+          </label>
+        </div>
+        <div *ngIf="isUploadingCover" class="drop-zone__uploading">
+          <div class="spinner"></div>
+          <span>Subiendo portada...</span>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- Visor de imagen en pantalla completa (Lightbox) -->
+  <div *ngIf="activeImageViewerUrl" class="image-lightbox-overlay" (click)="closeImageViewer()" role="dialog" aria-modal="true">
+    <div class="image-lightbox-container" (click)="$event.stopPropagation()">
+      <div class="image-lightbox-header">
+        <button type="button" class="image-lightbox-back-btn" (click)="closeImageViewer()" title="Retroceder / Cerrar visor (Esc)">
+          <span class="material-icons">arrow_back</span>
+          <span>Volver</span>
+        </button>
+        <span class="image-lightbox-title">{{ resource?.name ?? 'Imagen' }}</span>
+        <div class="image-lightbox-actions">
+          <a [href]="activeImageViewerUrl" target="_blank" download class="image-lightbox-action-btn" title="Descargar imagen">
+            <span class="material-icons">download</span>
+            <span>Descargar</span>
+          </a>
+          <button type="button" class="image-lightbox-close-btn" (click)="closeImageViewer()" title="Cerrar (Esc)">
+            <span class="material-icons">close</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="image-lightbox-body" (click)="closeImageViewer()">
+        <img [src]="activeImageViewerUrl" [alt]="resource?.name ?? 'Imagen'" class="image-lightbox-img" (click)="$event.stopPropagation()" />
+      </div>
+
+      <div class="image-lightbox-footer" (click)="closeImageViewer()">
+        <span class="image-lightbox-hint">
+          <span class="material-icons">touch_app</span>
+          Haz clic fuera de la imagen o presiona la flecha Volver para retroceder
+        </span>
+      </div>
+    </div>
+  </div>
+</div>

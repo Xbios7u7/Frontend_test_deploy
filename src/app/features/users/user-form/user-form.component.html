@@ -1,0 +1,164 @@
+<div class="page fade-in">
+
+  <!-- Alerta -->
+  <div *ngIf="alert" class="alert" [class.alert--success]="alert.type === 'success'" [class.alert--error]="alert.type === 'error'">
+    <span class="material-icons">{{ alert.type === 'success' ? 'check_circle' : 'error' }}</span>
+    {{ alert.message }}
+  </div>
+
+  <!-- Header -->
+  <app-page-header
+    [title]="isEditMode ? 'Editar Usuario' : 'Nuevo Usuario'"
+    [subtitle]="isEditMode ? 'Modifica los datos del usuario' : 'Registra un nuevo usuario en el sistema'"
+    buttonLabel="Cancelar"
+    buttonIcon="arrow_back"
+    (buttonClick)="cancel()"
+  />
+
+  <!-- Loading skeleton -->
+  <div *ngIf="isLoading" class="card loading-card">
+    <div class="skeleton skeleton--title"></div>
+    <div class="skeleton skeleton--field"></div>
+    <div class="skeleton skeleton--field"></div>
+    <div class="skeleton skeleton--field"></div>
+  </div>
+
+  <!-- Formulario -->
+  <div *ngIf="!isLoading" class="card">
+    <form [formGroup]="form" (ngSubmit)="save()" novalidate>
+
+      <!-- Avatar Section -->
+      <div class="avatar-uploader">
+        <div class="avatar-uploader__preview">
+          <img *ngIf="avatarPreviewUrl" [src]="avatarPreviewUrl" alt="Avatar preview" class="avatar-uploader__img" />
+          <div *ngIf="!avatarPreviewUrl" class="avatar-uploader__placeholder">
+            <span class="material-icons">person</span>
+          </div>
+        </div>
+        <div class="avatar-uploader__info">
+          <h4 class="avatar-uploader__title">Foto de Perfil</h4>
+          <p class="avatar-uploader__hint">Formatos aceptados: JPEG, PNG o WebP. Máximo 5 MB.</p>
+          <div class="avatar-uploader__actions">
+            <label class="btn btn--secondary btn--sm avatar-uploader__btn">
+              <span class="material-icons">cloud_upload</span>
+              {{ avatarPreviewUrl ? 'Cambiar foto' : 'Subir foto' }}
+              <input
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                (change)="onAvatarFileSelected($event)"
+                class="avatar-uploader__input"
+              />
+            </label>
+            <button
+              *ngIf="avatarPreviewUrl"
+              type="button"
+              class="btn btn--outline-danger btn--sm"
+              (click)="removeAvatar()"
+              [disabled]="isDeletingAvatar"
+            >
+              <span class="material-icons">delete</span>
+              {{ isDeletingAvatar ? 'Eliminando...' : 'Quitar' }}
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div class="form-grid">
+
+        <!-- Nombre -->
+        <div class="field">
+          <label class="field__label" for="name">Nombre completo *</label>
+          <input
+            id="name"
+            class="field__input"
+            [class.field__input--error]="isInvalid('name')"
+            formControlName="name"
+            placeholder="Ej: Juan Pérez"
+            type="text"
+            autocomplete="name"
+          />
+          <span *ngIf="isInvalid('name')" class="field__error">{{ getError('name') }}</span>
+        </div>
+
+        <!-- Email -->
+        <div class="field">
+          <label class="field__label" for="email">Email *</label>
+          <input
+            id="email"
+            class="field__input"
+            [class.field__input--error]="isInvalid('email')"
+            formControlName="email"
+            placeholder="usuario@ejemplo.com"
+            type="email"
+            autocomplete="email"
+          />
+          <span *ngIf="isInvalid('email')" class="field__error">{{ getError('email') }}</span>
+        </div>
+
+        <!-- Google Sub (opcional en creación) -->
+        <div class="field" *ngIf="!isEditMode">
+          <label class="field__label" for="googleSub">
+            Google Sub
+            <span class="field__hint">(opcional - se vinculará al iniciar sesión)</span>
+          </label>
+          <input
+            id="googleSub"
+            class="field__input"
+            formControlName="googleSub"
+            placeholder="Opcional (se autogenera si se deja vacío)"
+            type="text"
+          />
+        </div>
+
+        <!-- Rol -->
+        <div class="field">
+          <label class="field__label" for="roleId">Rol *</label>
+          <select
+            id="roleId"
+            class="field__select"
+            [class.field__input--error]="isInvalid('roleId')"
+            formControlName="roleId"
+          >
+            <option [ngValue]="null" disabled>Selecciona un rol</option>
+            <option *ngFor="let role of roles" [ngValue]="role.id">{{ role.name }}</option>
+          </select>
+          <span *ngIf="isInvalid('roleId')" class="field__error">{{ getError('roleId') }}</span>
+        </div>
+
+        <!-- Área (opcional, oculta para admin de área ya que el servidor asigna su área) -->
+        <div class="field" *ngIf="!isAreaScoped">
+          <label class="field__label" for="areaId">
+            Área
+            <span class="field__hint">(opcional)</span>
+          </label>
+          <select
+            id="areaId"
+            class="field__select"
+            formControlName="areaId"
+          >
+            <option [ngValue]="null">Sin área asignada</option>
+            <option *ngFor="let area of areas" [ngValue]="area.id">{{ area.name }}</option>
+          </select>
+        </div>
+
+      </div>
+
+      <!-- Acciones del formulario -->
+      <div class="form-actions">
+        <button type="button" class="btn btn--secondary" (click)="cancel()">
+          Cancelar
+        </button>
+        <button
+          type="submit"
+          class="btn btn--primary"
+          [disabled]="form.invalid || isSaving"
+        >
+          <span *ngIf="isSaving" class="btn-spinner"></span>
+          {{ isSaving ? 'Guardando...' : (isEditMode ? 'Actualizar Usuario' : 'Crear Usuario') }}
+        </button>
+      </div>
+
+    </form>
+  </div>
+
+</div>

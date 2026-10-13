@@ -1,0 +1,163 @@
+<div class="page fade-in">
+  <div *ngIf="alert" class="alert" [class.alert--success]="alert.type === 'success'" [class.alert--error]="alert.type === 'error'">
+    <span class="material-icons">{{ alert.type === 'success' ? 'check_circle' : 'error' }}</span>
+    {{ alert.message }}
+  </div>
+
+  <app-page-header title="Áreas" subtitle="Gestión de áreas de la organización"
+    buttonLabel="Nueva Área" buttonIcon="add_business" (buttonClick)="openCreateModal()" />
+
+  <div class="filters">
+    <div class="search-box">
+      <span class="material-icons search-box__icon">search</span>
+      <input class="search-box__input" type="text" placeholder="Buscar por nombre..."
+        [ngModel]="searchTerm" (ngModelChange)="onSearch($event)" />
+    </div>
+    <select class="filter-select" (change)="onFilterChange($any($event.target).value)">
+      <option value="">Todos los estados</option>
+      <option value="true">Activas</option>
+      <option value="false">Inactivas</option>
+    </select>
+  </div>
+
+  <div class="card">
+    <div *ngIf="isLoading" class="loading"><div class="spinner"></div><span>Cargando áreas...</span></div>
+    <div *ngIf="!isLoading" class="table-wrapper">
+      <table class="data-table">
+        <thead>
+          <tr><th>Nombre</th><th>Descripción</th><th>Estado</th><th>Creada</th><th>Acciones</th></tr>
+        </thead>
+        <tbody>
+          <tr *ngFor="let area of areas; trackBy: trackById">
+            <td><strong>{{ area.name }}</strong></td>
+            <td class="text-muted">{{ area.description || '—' }}</td>
+            <td><app-status-badge [isActive]="area.isActive" activeLabel="Activa" inactiveLabel="Inactiva" /></td>
+            <td class="text-muted text-sm">{{ area.createdAt | date:'dd/MM/yy' }}</td>
+            <td>
+              <div class="actions">
+                <button class="btn-icon btn-icon--detail" title="Ver detalles" (click)="openViewModal(area)">
+                  <span class="material-icons">visibility</span>
+                </button>
+                <button class="btn-icon btn-icon--edit" title="Editar" (click)="openEditModal(area)">
+                  <span class="material-icons">edit</span>
+                </button>
+                <button class="btn-icon" [class.btn-icon--deactivate]="area.isActive" [class.btn-icon--activate]="!area.isActive"
+                  [disabled]="isToggling[area.id]" [title]="area.isActive ? 'Desactivar' : 'Activar'" (click)="toggleArea(area)">
+                  <span class="material-icons">{{ area.isActive ? 'toggle_on' : 'toggle_off' }}</span>
+                </button>
+                <button class="btn-icon btn-icon--delete" [disabled]="isDeleting[area.id]" title="Eliminar" (click)="deleteArea(area)">
+                  <span class="material-icons">delete</span>
+                </button>
+              </div>
+            </td>
+          </tr>
+          <tr *ngIf="areas.length === 0">
+            <td colspan="5" class="no-data"><span class="material-icons">business</span><span>No se encontraron áreas</span></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <div *ngIf="!isLoading && totalPages > 1" class="pagination">
+      <span class="pagination__info">{{ (page - 1) * limit + 1 }}–{{ [page * limit, total] | slice:0:1 }} de {{ total }}</span>
+      <div class="pagination__controls">
+        <button class="pagination__btn" [disabled]="page === 1" (click)="goToPage(page - 1)"><span class="material-icons">chevron_left</span></button>
+        <button *ngFor="let p of pages" class="pagination__btn" [class.pagination__btn--active]="p === page" (click)="goToPage(p)">{{ p }}</button>
+        <button class="pagination__btn" [disabled]="page === totalPages" (click)="goToPage(page + 1)"><span class="material-icons">chevron_right</span></button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal emergente para Ver, Crear y Editar Área -->
+  <div *ngIf="isModalOpen" class="app-modal-overlay" (click)="onBackdropClick($event)">
+    <div class="app-modal-dialog" (click)="$event.stopPropagation()">
+      <div class="app-modal-header">
+        <div class="app-modal-title-group">
+          <div class="app-modal-icon-badge">
+            <span class="material-icons">
+              {{ modalMode === 'view' ? 'apartment' : (modalMode === 'edit' ? 'edit_note' : 'add_business') }}
+            </span>
+          </div>
+          <div>
+            <h2 class="app-modal-title">
+              {{ modalMode === 'view' ? 'Detalle de Área' : (modalMode === 'edit' ? 'Editar Área' : 'Nueva Área') }}
+            </h2>
+            <p class="app-modal-subtitle">
+              {{ modalMode === 'view' ? selectedArea?.name : (modalMode === 'edit' ? 'Modifica los datos del área' : 'Ingresa la información para registrar una nueva área') }}
+            </p>
+          </div>
+        </div>
+        <button type="button" class="app-modal-close-btn" (click)="closeModal()" title="Cerrar ventana">
+          <span class="material-icons">close</span>
+        </button>
+      </div>
+
+      <div class="app-modal-body">
+        <!-- MODO DETALLE / VIEW -->
+        <div *ngIf="modalMode === 'view' && selectedArea" class="app-detail-grid">
+          <div class="app-detail-item app-detail-item--full">
+            <span class="app-detail-label">Nombre del Área</span>
+            <span class="app-detail-value">{{ selectedArea.name }}</span>
+          </div>
+          <div class="app-detail-item app-detail-item--full">
+            <span class="app-detail-label">Descripción</span>
+            <span class="app-detail-value">{{ selectedArea.description || 'Sin descripción' }}</span>
+          </div>
+          <div class="app-detail-item">
+            <span class="app-detail-label">Estado</span>
+            <span class="app-detail-value">
+              <app-status-badge [isActive]="selectedArea.isActive" activeLabel="Activa" inactiveLabel="Inactiva" />
+            </span>
+          </div>
+          <div class="app-detail-item">
+            <span class="app-detail-label">Fecha de Creación</span>
+            <span class="app-detail-value">{{ selectedArea.createdAt ? (selectedArea.createdAt | date:'dd/MM/yyyy HH:mm') : '—' }}</span>
+          </div>
+
+          <div class="app-modal-actions" style="grid-column: 1 / -1;">
+            <button type="button" class="app-btn app-btn--secondary" (click)="closeModal()">Cerrar</button>
+            <button type="button" class="app-btn app-btn--primary" (click)="openEditModal(selectedArea)">
+              <span class="material-icons" style="font-size: 18px;">edit</span>
+              Editar
+            </button>
+          </div>
+        </div>
+
+        <!-- MODO FORMULARIO / CREATE & EDIT -->
+        <form *ngIf="modalMode !== 'view'" [formGroup]="areaForm" (ngSubmit)="saveAreaModal()" novalidate>
+          <div class="form-grid">
+            <div class="field field--full">
+              <label class="field__label" for="areaName">Nombre *</label>
+              <input
+                id="areaName"
+                class="field__input"
+                [class.field__input--error]="isInvalid('name')"
+                formControlName="name"
+                placeholder="Ej: Informática"
+                type="text"
+              />
+              <span *ngIf="isInvalid('name')" class="field__error">{{ getError('name') }}</span>
+            </div>
+
+            <div class="field field--full">
+              <label class="field__label" for="areaDescription">Descripción</label>
+              <textarea
+                id="areaDescription"
+                class="field__textarea"
+                formControlName="description"
+                placeholder="Descripción del área (opcional)"
+                rows="3"
+              ></textarea>
+            </div>
+          </div>
+
+          <div class="app-modal-actions">
+            <button type="button" class="app-btn app-btn--secondary" (click)="closeModal()">Cancelar</button>
+            <button type="submit" class="app-btn app-btn--primary" [disabled]="areaForm.invalid || isSaving">
+              {{ isSaving ? 'Guardando...' : (modalMode === 'edit' ? 'Guardar Cambios' : 'Crear Área') }}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>

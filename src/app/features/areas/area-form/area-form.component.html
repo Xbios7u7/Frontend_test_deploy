@@ -1,0 +1,33 @@
+<div class="page fade-in">
+  <div *ngIf="alert" class="alert" [class.alert--success]="alert.type === 'success'" [class.alert--error]="alert.type === 'error'">
+    <span class="material-icons">{{ alert.type === 'success' ? 'check_circle' : 'error' }}</span>
+    {{ alert.message }}
+  </div>
+  <app-page-header [title]="isEditMode ? 'Editar Área' : 'Nueva Área'"
+    buttonLabel="Cancelar" buttonIcon="arrow_back" (buttonClick)="cancel()" />
+  <div class="card">
+    <div *ngIf="isLoading" class="loading"><div class="spinner"></div></div>
+    <form *ngIf="!isLoading" [formGroup]="form" (ngSubmit)="save()" novalidate>
+      <div class="form-grid">
+        <div class="field">
+          <label class="field__label" for="name">Nombre *</label>
+          <input id="name" class="field__input" [class.field__input--error]="isInvalid('name')"
+            formControlName="name" placeholder="Ej: Informática" type="text" />
+          <span *ngIf="isInvalid('name')" class="field__error">{{ getError('name') }}</span>
+        </div>
+        <div class="field field--full">
+          <label class="field__label" for="description">Descripción</label>
+          <textarea id="description" class="field__input field__textarea"
+            formControlName="description" placeholder="Descripción del área (opcional)" rows="3"></textarea>
+        </div>
+      </div>
+      <div class="form-actions">
+        <button type="button" class="btn btn--secondary" (click)="cancel()">Cancelar</button>
+        <button type="submit" class="btn btn--primary" [disabled]="form.invalid || isSaving">
+          <span *ngIf="isSaving" class="btn-spinner"></span>
+          {{ isSaving ? 'Guardando...' : (isEditMode ? 'Actualizar Área' : 'Crear Área') }}
+        </button>
+      </div>
+    </form>
+  </div>
+</div>

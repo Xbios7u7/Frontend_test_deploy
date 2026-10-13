@@ -1,0 +1,133 @@
+<div class="page fade-in">
+  <div *ngIf="alert" class="alert" [class.alert--success]="alert.type === 'success'" [class.alert--error]="alert.type === 'error'">
+    <span class="material-icons">{{ alert.type === 'success' ? 'check_circle' : 'error' }}</span>
+    {{ alert.message }}
+  </div>
+
+  <app-page-header
+    [title]="pageTitle"
+    [subtitle]="pageSubtitle"
+  />
+
+  <div class="filters">
+    <div class="search-box">
+      <span class="material-icons search-box__icon">search</span>
+      <input
+        class="search-box__input"
+        type="text"
+        placeholder="Buscar por acción, entidad..."
+        [ngModel]="searchTerm"
+        (ngModelChange)="onSearch($event)"
+      />
+    </div>
+
+    <div class="filter-group">
+      <select class="filter-select" (change)="onActionFilterChange($any($event.target).value)">
+        <option value="">Todas las acciones</option>
+        <option value="user.created">user.created</option>
+        <option value="user.updated">user.updated</option>
+        <option value="user.deleted">user.deleted</option>
+        <option value="auth.login">auth.login</option>
+        <option value="resource.created">resource.created</option>
+        <option value="resource.uploaded">resource.uploaded</option>
+        <option value="role.updated">role.updated</option>
+      </select>
+
+      <select class="filter-select" (change)="onEntityFilterChange($any($event.target).value)">
+        <option value="">Todas las entidades</option>
+        <option value="users">users</option>
+        <option value="roles">roles</option>
+        <option value="permissions">permissions</option>
+        <option value="resources">resources</option>
+        <option value="areas">areas</option>
+        <option value="auth">auth</option>
+      </select>
+    </div>
+  </div>
+
+  <div class="card">
+    <div *ngIf="isLoading" class="loading">
+      <div class="spinner"></div>
+      <span>Cargando registros de auditoría...</span>
+    </div>
+
+    <div *ngIf="!isLoading" class="table-wrapper">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Acción</th>
+            <th>Entidad</th>
+            <th>ID Entidad</th>
+            <th>Fecha</th>
+            <th>Acciones</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr *ngFor="let row of auditLogs; trackBy: trackById">
+            <td>
+              <span class="action-chip">{{ row.action }}</span>
+            </td>
+            <td>
+              <span class="entity-badge">{{ row.entity }}</span>
+            </td>
+            <td class="text-muted text-sm mono">
+              {{ row.entityId ? (row.entityId | slice:0:8) + '...' : '—' }}
+            </td>
+            <td class="text-muted text-sm">
+              {{ row.createdAt | date:'dd/MM/yyyy HH:mm' }}
+            </td>
+            <td>
+              <div class="actions">
+                <button
+                  class="btn-icon btn-icon--detail"
+                  title="Ver detalle"
+                  (click)="viewDetail(row.id)"
+                >
+                  <span class="material-icons">visibility</span>
+                </button>
+                <button
+                  class="btn-icon btn-icon--delete"
+                  [disabled]="isDeleting[row.id]"
+                  title="Eliminar"
+                  (click)="deleteAudit(row)"
+                >
+                  <span class="material-icons">delete</span>
+                </button>
+              </div>
+            </td>
+          </tr>
+          <tr *ngIf="auditLogs.length === 0">
+            <td colspan="5" class="no-data">
+              <span class="material-icons">history_toggle_off</span>
+              <span>No se encontraron registros de auditoría</span>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div *ngIf="!isLoading && totalPages > 1" class="pagination">
+      <span class="pagination__info">
+        Página {{ page }} de {{ totalPages }} ({{ total }} registros)
+      </span>
+      <div class="pagination__controls">
+        <button
+          class="btn-page"
+          [disabled]="page <= 1"
+          (click)="prevPage()"
+        >
+          <span class="material-icons">chevron_left</span>
+          Anterior
+        </button>
+        <button
+          class="btn-page"
+          [disabled]="page >= totalPages"
+          (click)="nextPage()"
+        >
+          Siguiente
+          <span class="material-icons">chevron_right</span>
+        </button>
+      </div>
+    </div>
+  </div>
+</div>

@@ -1,0 +1,451 @@
+import { Component, OnInit, OnDestroy, inject } from '@angular/core';
+import { CommonModule } from '@angular/common';
+import { FormsModule, ReactiveFormsModule, FormBuilder, FormGroup, Validators } from '@angular/forms';
+import { Router, ActivatedRoute } from '@angular/router';
+import { Subject, debounceTime, distinctUntilChanged, takeUntil } from 'rxjs';
+
+import { UsersService, User, ListUsersParams, CreateUserDto, UpdateUserDto } from '../services/users.service';
+import { RolesService, Role } from '../../roles/services/roles.service';
+import { AreasService, Area } from '../../areas/services/areas.service';
+import { StatusBadgeComponent } from '../../../shared/components/status-badge/status-badge.component';
+import { PageHeaderComponent } from '../../../shared/components/page-header/page-header.component';
+import { AuthService } from '../../../core/auth';
+
+@Component({
+  selector: 'app-user-list',
+  standalone: true,
+  imports: [CommonModule, FormsModule, ReactiveFormsModule, StatusBadgeComponent, PageHeaderComponent],
+  templateUrl: './user-list.component.html',
+  styleUrl: './user-list.component.css',
+})
+export default class UserListComponent implements OnInit, OnDestroy {
+  private readonly authService = inject(AuthService);
+  private readonly route = inject(ActivatedRoute);
+  private readonly fb = inject(FormBuilder);
+  private readonly rolesService = inject(RolesService);
+  private readonly areasService = inject(AreasService);
+
+  /* ─── estado ─── */
+  users: User[] = [];
+  avatarUrls: Record<string, string> = {};
+  isLoading = false;
+  isToggling: Record<string, boolean> = {};   // track por ID para deshabilitar el botón
+  isDeleting: Record<string, boolean> = {};   // track por ID para deshabilitar el botón al eliminar
+  alert: { type: 'success' | 'error'; message: string } | null = null;
+
+  /* ─── modal estado ─── */
+  isModalOpen = false;
+  modalMode: 'create' | 'edit' | 'view' = 'create';
+  selectedUser: User | null = null;
+  userForm!: FormGroup;
+  roles: Role[] = [];
+  areas: Area[] = [];
+  isSaving = false;
+
+  /* ─── paginación ─── */
+  page = 1;
+  limit = 20;
+  total = 0;
+  totalPages = 0;
+
+  /* ─── búsqueda ─── */
+  searchTerm = '';
+  filterActive: boolean | undefined = undefined;
+  private searchInput$ = new Subject<string>();
+  private destroy$ = new Subject<void>();
+
+  /* ─── contexto por rol ─── */
+  isAreaScoped = false;
+  pageTitle = 'Usuarios';
+  pageSubtitle = 'Gestión de usuarios del sistema';
+  /** Controla si el admin de área puede crear usuarios (false, no puede) */
+  canCreate = true;
+  /** Controla si puede toggle usuario (area admin sí puede desactivar usuarios de su área) */
+  canToggle = true;
+
+  constructor(
+    private usersService: UsersService,
+    private router: Router
+  ) {}
+
+  /* ════════════ ciclo de vida ════════════ */
+
+  ngOnInit(): void {
+    this.detectScope();
+    this.buildForm();
+    this.loadSelectData();
+    this.loadData();
+
+    // Búsqueda con debounce de 400ms
+    this.searchInput$
+      .pipe(debounceTime(400), distinctUntilChanged(), takeUntil(this.destroy$))
+      .subscribe((q) => {
+        this.searchTerm = q;
+        this.page = 1;
+        this.loadData();
+      });
+  }
+
+  ngOnDestroy(): void {
+    this.destroy$.next();
+    this.destroy$.complete();
+  }
+
+  /* ════════════ detección de scope ════════════ */
+
+  private detectScope(): void {
+    const data = this.route.snapshot.data;
+    const url = this.router.url;
+
+    if (data['areaScoped'] || url.startsWith('/mi-area')) {
+      this.isAreaScoped = true;
+      this.pageTitle = 'Usuarios del Área';
+      this.pageSubtitle = `Usuarios asignados a ${this.authService.profile()?.area?.name ?? 'tu departamento'}`;
+      this.canCreate = true;
+      this.canToggle = true;
+    } else {
+      this.pageTitle = 'Usuarios';
+      this.pageSubtitle = 'Gestión global de usuarios del sistema';
+      this.canCreate = true;
+      this.canToggle = true;
+    }
+  }
+
+  /* ════════════ carga de datos ════════════ */
+
+  loadData(): void {
+    this.isLoading = true;
+
+    const params: ListUsersParams = {
+      page: this.page,
+      limit: this.limit,
+      q: this.searchTerm || undefined,
+      isActive: this.filterActive,
+    };
+
+    if (this.isAreaScoped) {
+      const areaId = this.authService.userAreaId();
+      if (!areaId) {
+        this.showAlert('error', 'No se pudo determinar el área asignada.');
+        this.isLoading = false;
+        return;
+      }
+      this.usersService.findAllByArea(areaId, params).subscribe({
+        next: (res) => {
+          this.users = res.data;
+          this.total = res.total;
+          this.totalPages = res.totalPages;
+          this.isLoading = false;
+          this.loadAvatars();
+        },
+        error: () => {
+          this.showAlert('error', 'Error al cargar usuarios del área.');
+          this.isLoading = false;
+        },
+      });
+    } else {
+      this.usersService.findAll(params).subscribe({
+        next: (res) => {
+          this.users = res.data;
+          this.total = res.total;
+          this.totalPages = res.totalPages;
+          this.isLoading = false;
+          this.loadAvatars();
+        },
+        error: () => {
+          this.showAlert('error', 'Error al cargar usuarios. Verifica que el servidor esté activo.');
+          this.isLoading = false;
+        },
+      });
+    }
+  }
+
+  private loadAvatars(): void {
+    const areaId = this.isAreaScoped ? this.authService.userAreaId() ?? undefined : undefined;
+    for (const user of this.users) {
+      const hasAvatar = !!(user.avatarS3Key || (user as any).avatar_s3_key);
+      if (hasAvatar && !this.avatarUrls[user.id]) {
+        this.usersService.getAvatar(user.id, areaId).subscribe({
+          next: (res) => {
+            if (res?.url) {
+              this.avatarUrls[user.id] = res.url;
+            }
+          },
+          error: () => {},
+        });
+      }
+    }
+  }
+
+  /* ════════════ búsqueda y filtros ════════════ */
+
+  onSearch(term: string): void {
+    this.searchInput$.next(term);
+  }
+
+  onFilterChange(value: string): void {
+    this.filterActive = value === '' ? undefined : value === 'true';
+    this.page = 1;
+    this.loadData();
+  }
+
+  /* ════════════ modal y formulario ════════════ */
+
+  private buildForm(): void {
+    const defaultAreaId = this.isAreaScoped ? this.authService.userAreaId() : null;
+    this.userForm = this.fb.group({
+      name: ['', [Validators.required, Validators.minLength(2)]],
+      email: ['', [Validators.required, Validators.email]],
+      roleId: [null, Validators.required],
+      areaId: [defaultAreaId],
+    });
+    if (this.isAreaScoped) {
+      this.userForm.get('areaId')?.disable();
+    }
+  }
+
+  private loadSelectData(): void {
+    this.rolesService.findAll({ limit: 100 }).subscribe({
+      next: (res) => {
+        let active = res.data.filter((r) => r.isActive);
+        if (this.isAreaScoped) {
+          active = active.filter((r) => !r.name.toLowerCase().includes('admin'));
+        }
+        this.roles = active;
+      },
+      error: () => {},
+    });
+
+    if (!this.isAreaScoped) {
+      this.areasService.findAll({ limit: 100 }).subscribe({
+        next: (res) => (this.areas = res.data.filter((a) => a.isActive)),
+        error: () => {},
+      });
+    }
+  }
+
+  openCreateModal(): void {
+    this.modalMode = 'create';
+    this.selectedUser = null;
+    const defaultAreaId = this.isAreaScoped ? this.authService.userAreaId() : null;
+    this.userForm.reset({
+      name: '',
+      email: '',
+      roleId: this.roles.length > 0 ? this.roles[0].id : null,
+      areaId: defaultAreaId,
+    });
+    this.isModalOpen = true;
+  }
+
+  openEditModal(user: User): void {
+    this.modalMode = 'edit';
+    this.selectedUser = user;
+    this.userForm.patchValue({
+      name: user.name,
+      email: user.email,
+      roleId: user.roleId,
+      areaId: user.areaId,
+    });
+    if (this.isAreaScoped) {
+      this.userForm.get('roleId')?.disable();
+    } else {
+      this.userForm.get('roleId')?.enable();
+    }
+    this.isModalOpen = true;
+  }
+
+  openViewModal(user: User): void {
+    this.modalMode = 'view';
+    this.selectedUser = user;
+    this.isModalOpen = true;
+  }
+
+  closeModal(): void {
+    this.isModalOpen = false;
+    this.selectedUser = null;
+  }
+
+  onBackdropClick(event: MouseEvent): void {
+    if ((event.target as HTMLElement).classList.contains('app-modal-overlay')) {
+      this.closeModal();
+    }
+  }
+
+  saveUserModal(): void {
+    if (this.userForm.invalid) {
+      this.userForm.markAllAsTouched();
+      return;
+    }
+
+    this.isSaving = true;
+    const value = this.userForm.getRawValue();
+    const areaId = this.isAreaScoped ? this.authService.userAreaId() : value.areaId;
+
+    if (this.modalMode === 'edit' && this.selectedUser) {
+      const dto: UpdateUserDto = {
+        name: value.name,
+        email: value.email,
+        roleId: Number(value.roleId),
+        areaId: areaId || null,
+      };
+
+      const update$ = this.isAreaScoped && areaId
+        ? this.usersService.updateByArea(areaId, this.selectedUser.id, dto)
+        : this.usersService.update(this.selectedUser.id, dto);
+
+      update$.subscribe({
+        next: () => {
+          this.isSaving = false;
+          this.closeModal();
+          this.showAlert('success', 'Usuario actualizado correctamente.');
+          this.loadData();
+        },
+        error: (err) => {
+          this.isSaving = false;
+          this.showAlert('error', err.error?.message || 'Error al actualizar el usuario.');
+        },
+      });
+    } else {
+      const dto: CreateUserDto = {
+        name: value.name,
+        email: value.email,
+        googleSub: `pending_${crypto.randomUUID()}`,
+        roleId: Number(value.roleId),
+        areaId: areaId || null,
+      };
+
+      const create$ = this.isAreaScoped && areaId
+        ? this.usersService.createByArea(areaId, dto)
+        : this.usersService.create(dto);
+
+      create$.subscribe({
+        next: () => {
+          this.isSaving = false;
+          this.closeModal();
+          this.showAlert('success', 'Usuario creado correctamente.');
+          this.loadData();
+        },
+        error: (err) => {
+          this.isSaving = false;
+          this.showAlert('error', err.error?.message || 'Error al crear el usuario.');
+        },
+      });
+    }
+  }
+
+  getRoleName(roleId?: number | null): string {
+    if (!roleId) return 'Sin rol';
+    const r = this.roles.find((role) => role.id === roleId);
+    return r ? r.name : `Rol ${roleId}`;
+  }
+
+  getAreaName(areaId?: string | null): string {
+    if (!areaId) return 'Sin área asignada';
+    const a = this.areas.find((area) => area.id === areaId);
+    return a ? a.name : areaId;
+  }
+
+  isInvalid(field: string): boolean {
+    const ctrl = this.userForm.get(field);
+    return !!(ctrl && ctrl.invalid && ctrl.touched);
+  }
+
+  getError(field: string): string {
+    const ctrl = this.userForm.get(field);
+    if (!ctrl || !ctrl.errors) return '';
+    if (ctrl.errors['required']) return 'Este campo es requerido.';
+    if (ctrl.errors['email']) return 'Ingresa un email válido.';
+    if (ctrl.errors['minlength']) return `Mínimo ${ctrl.errors['minlength'].requiredLength} caracteres.`;
+    return 'Campo inválido.';
+  }
+
+  /* ════════════ acciones ════════════ */
+
+  navigateToNew(): void {
+    this.openCreateModal();
+  }
+
+  navigateToEdit(id: string): void {
+    const u = this.users.find((item) => item.id === id);
+    if (u) {
+      this.openEditModal(u);
+    } else {
+      this.usersService.findById(id).subscribe({
+        next: (user) => this.openEditModal(user),
+        error: () => this.showAlert('error', 'No se pudo cargar el usuario.'),
+      });
+    }
+  }
+
+  toggleUser(user: User): void {
+    this.isToggling[user.id] = true;
+
+    const areaId = this.authService.userAreaId();
+    const action$ = this.isAreaScoped && areaId
+      ? this.usersService.toggleByArea(areaId, user.id, user.isActive)
+      : this.usersService.toggle(user.id, user.isActive);
+
+    action$.subscribe({
+      next: (updated) => {
+        // Actualizar localmente sin recargar toda la lista
+        const idx = this.users.findIndex((u) => u.id === updated.id);
+        if (idx !== -1) this.users[idx] = updated;
+        this.isToggling[user.id] = false;
+        this.showAlert('success', `Usuario ${updated.isActive ? 'activado' : 'desactivado'} correctamente.`);
+      },
+      error: () => {
+        this.isToggling[user.id] = false;
+        this.showAlert('error', 'No se pudo cambiar el estado del usuario.');
+      },
+    });
+  }
+
+  deleteUser(user: User): void {
+    const confirmMsg = `¿Estás seguro de que deseas eliminar al usuario "${user.name || user.email}"?`;
+    if (!confirm(confirmMsg)) return;
+
+    this.isDeleting[user.id] = true;
+    const areaId = this.authService.userAreaId();
+    const action$ = this.isAreaScoped && areaId
+      ? this.usersService.removeByArea(areaId, user.id)
+      : this.usersService.remove(user.id);
+
+    action$.subscribe({
+      next: () => {
+        this.users = this.users.filter((u) => u.id !== user.id);
+        this.total = Math.max(0, this.total - 1);
+        delete this.isDeleting[user.id];
+        this.showAlert('success', 'Usuario eliminado correctamente.');
+      },
+      error: () => {
+        delete this.isDeleting[user.id];
+        this.showAlert('error', 'No se pudo eliminar el usuario.');
+      },
+    });
+  }
+
+  /* ════════════ paginación ════════════ */
+
+  goToPage(p: number): void {
+    if (p < 1 || p > this.totalPages) return;
+    this.page = p;
+    this.loadData();
+  }
+
+  get pages(): number[] {
+    return Array.from({ length: this.totalPages }, (_, i) => i + 1);
+  }
+
+  /* ════════════ alertas ════════════ */
+
+  showAlert(type: 'success' | 'error', message: string): void {
+    this.alert = { type, message };
+    setTimeout(() => (this.alert = null), 3500);
+  }
+
+  /* ════════════ trackBy ════════════ */
+
+  trackById(_: number, user: User): string {
+    return user.id;
+  }
+}

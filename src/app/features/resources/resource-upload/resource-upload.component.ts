@@ -1,0 +1,241 @@
+import { Component, OnInit, HostListener, inject } from '@angular/core';
+import { CommonModule } from '@angular/common';
+import { ActivatedRoute, Router } from '@angular/router';
+
+import { ResourcesService, Resource } from '../services/resources.service';
+import { PageHeaderComponent } from '../../../shared/components/page-header/page-header.component';
+import { AuthService } from '../../../core/auth';
+
+/**
+ * Componente equivalente a collaborator-image de Totem.
+ * Maneja el upload del archivo principal y la imagen de portada de un recurso.
+ * Usa drag & drop + selección de archivo nativa.
+ */
+@Component({
+  selector: 'app-resource-upload',
+  standalone: true,
+  imports: [CommonModule, PageHeaderComponent],
+  templateUrl: './resource-upload.component.html',
+  styleUrl: './resource-upload.component.css',
+})
+export default class ResourceUploadComponent implements OnInit {
+  private readonly authService = inject(AuthService);
+  resource: Resource | null = null;
+  isLoading = false;
+  isUploadingFile = false;
+  isUploadingCover = false;
+  isDraggingFile = false;
+  isDraggingCover = false;
+  coverPreviewUrl: string | null = null;
+  activeImageViewerUrl: string | null = null;
+  fileDownloadUrl: string | null = null;
+  alert: { type: 'success' | 'error'; message: string } | null = null;
+  resourceId = '';
+  isAreaScoped = false;
+  isUserScoped = false;
+
+  constructor(
+    private resourcesService: ResourcesService,
+    private route: ActivatedRoute,
+    private router: Router
+  ) {}
+
+  ngOnInit(): void {
+    const url = this.router.url;
+    if (url.includes('/mi-area')) this.isAreaScoped = true;
+    else if (url.includes('/mis-recursos')) this.isUserScoped = true;
+
+    this.resourceId = this.route.snapshot.paramMap.get('id') ?? '';
+    this.loadResource(true);
+  }
+
+  private getEffectiveArea(): string | undefined {
+    return (this.isAreaScoped || this.isUserScoped) ? this.authService.userAreaId() ?? undefined : undefined;
+  }
+
+  loadResource(initial = false): void {
+    if (initial) this.isLoading = true;
+    const areaId = this.getEffectiveArea();
+
+    let fetch$ = this.resourcesService.findById(this.resourceId);
+    if (this.isAreaScoped && areaId) {
+      fetch$ = this.resourcesService.findByIdByArea(areaId, this.resourceId);
+    } else if (this.isUserScoped && areaId) {
+      fetch$ = this.resourcesService.findByIdByAreaUser(areaId, this.resourceId);
+    }
+
+    fetch$.subscribe({
+      next: (r) => {
+        this.resource = r;
+        this.isLoading = false;
+
+        // Cargar downloadUrl si existe archivo o link
+        if (r.originalFileName || r.s3Key || r.url) {
+          this.resourcesService.getFile(this.resourceId, areaId).subscribe({
+            next: (fileRes) => {
+              this.fileDownloadUrl = fileRes.downloadUrl ?? fileRes.url ?? null;
+            },
+            error: () => {
+              this.fileDownloadUrl = null;
+            },
+          });
+        } else {
+          this.fileDownloadUrl = null;
+        }
+
+        // Cargar portada si existe
+        if ((r as any).imageS3Key || (r as any).image_s3_key || r.coverImageUrl || (r.type === 'IMAGE' && r.s3Key)) {
+          this.resourcesService.getImage(this.resourceId, areaId).subscribe({
+            next: (imgRes) => {
+              this.coverPreviewUrl = imgRes.url;
+            },
+            error: () => {
+              this.coverPreviewUrl = r.coverImageUrl || null;
+            },
+          });
+        } else {
+          this.coverPreviewUrl = null;
+        }
+      },
+      error: () => {
+        this.showAlert('error', 'No se pudo cargar el recurso.');
+        this.isLoading = false;
+      },
+    });
+  }
+
+  /* ─────────────────── Archivo principal ─────────────────── */
+
+  onFileDragOver(e: DragEvent): void { e.preventDefault(); this.isDraggingFile = true; }
+  onFileDragLeave(): void { this.isDraggingFile = false; }
+
+  onFileDrop(e: DragEvent): void {
+    e.preventDefault();
+    this.isDraggingFile = false;
+    const file = e.dataTransfer?.files[0];
+    if (file) this.uploadFile(file);
+  }
+
+  onFileSelected(e: Event): void {
+    const input = e.target as HTMLInputElement;
+    const file = input.files?.[0];
+    if (file) {
+      this.uploadFile(file);
+      input.value = '';
+    }
+  }
+
+  uploadFile(file: File): void {
+    this.isUploadingFile = true;
+    const areaId = this.getEffectiveArea();
+    this.resourcesService.uploadFile(this.resourceId, file, areaId).subscribe({
+      next: () => {
+        this.isUploadingFile = false;
+        this.showAlert('success', 'Archivo subido correctamente.');
+        this.loadResource();
+      },
+      error: (err) => {
+        this.isUploadingFile = false;
+        const msg = err.error?.message || 'Error al subir el archivo.';
+        this.showAlert('error', Array.isArray(msg) ? msg.join(', ') : msg);
+      },
+    });
+  }
+
+  removeFile(): void {
+    if (!confirm('¿Deseas eliminar el archivo principal de este recurso?')) return;
+    const areaId = this.getEffectiveArea();
+    this.resourcesService.deleteFile(this.resourceId, areaId).subscribe({
+      next: () => {
+        this.showAlert('success', 'Archivo eliminado.');
+        this.loadResource();
+      },
+      error: () => this.showAlert('error', 'Error al eliminar el archivo.'),
+    });
+  }
+
+  /* ─────────────────── Portada ─────────────────── */
+
+  onCoverDragOver(e: DragEvent): void { e.preventDefault(); this.isDraggingCover = true; }
+  onCoverDragLeave(): void { this.isDraggingCover = false; }
+
+  onCoverDrop(e: DragEvent): void {
+    e.preventDefault();
+    this.isDraggingCover = false;
+    const file = e.dataTransfer?.files[0];
+    if (file) this.uploadCover(file);
+  }
+
+  onCoverSelected(e: Event): void {
+    const input = e.target as HTMLInputElement;
+    const file = input.files?.[0];
+    if (file) {
+      this.uploadCover(file);
+      input.value = '';
+    }
+  }
+
+  uploadCover(file: File): void {
+    this.isUploadingCover = true;
+    const areaId = this.getEffectiveArea();
+    this.resourcesService.uploadCover(this.resourceId, file, areaId).subscribe({
+      next: () => {
+        this.isUploadingCover = false;
+        this.showAlert('success', 'Portada actualizada correctamente.');
+        this.loadResource();
+      },
+      error: (err) => {
+        this.isUploadingCover = false;
+        const msg = err.error?.message || 'Error al subir la portada.';
+        this.showAlert('error', Array.isArray(msg) ? msg.join(', ') : msg);
+      },
+    });
+  }
+
+  removeCover(): void {
+    if (!confirm('¿Deseas eliminar la foto de portada?')) return;
+    const areaId = this.getEffectiveArea();
+    this.resourcesService.deleteImage(this.resourceId, areaId).subscribe({
+      next: () => {
+        this.showAlert('success', 'Portada eliminada.');
+        this.loadResource();
+      },
+      error: () => this.showAlert('error', 'Error al eliminar la portada.'),
+    });
+  }
+
+  /* ─────────────────── visor de imagen (lightbox) ─────────────────── */
+
+  openImageViewer(url?: string | null): void {
+    if (url) this.activeImageViewerUrl = url;
+  }
+
+  closeImageViewer(): void {
+    this.activeImageViewerUrl = null;
+  }
+
+  @HostListener('document:keydown.escape')
+  onEscapeKey(): void {
+    if (this.activeImageViewerUrl) this.closeImageViewer();
+  }
+
+  /* ─────────────────── helpers ─────────────────── */
+
+  back(): void {
+    if (this.isAreaScoped) this.router.navigate(['/mi-area/resources']);
+    else if (this.isUserScoped) this.router.navigate(['/mis-recursos']);
+    else this.router.navigate(['/resources']);
+  }
+
+  showAlert(type: 'success' | 'error', message: string): void {
+    this.alert = { type, message };
+    setTimeout(() => (this.alert = null), 4000);
+  }
+
+  formatSize(bytes: number | null): string {
+    if (!bytes) return '—';
+    if (bytes < 1024) return `${bytes} B`;
+    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  }
+}

@@ -1,0 +1,183 @@
+<div class="page fade-in">
+  <div *ngIf="alert" class="alert" [class.alert--success]="alert.type === 'success'" [class.alert--error]="alert.type === 'error'">
+    <span class="material-icons">{{ alert.type === 'success' ? 'check_circle' : 'error' }}</span>
+    {{ alert.message }}
+  </div>
+
+  <app-page-header title="Permisos" subtitle="Gestión de permisos del sistema"
+    buttonLabel="Nuevo Permiso" buttonIcon="add" (buttonClick)="openCreateModal()" />
+
+  <div class="filters">
+    <div class="search-box">
+      <span class="material-icons search-box__icon">search</span>
+      <input class="search-box__input" type="text" placeholder="Buscar por clave o nombre..."
+        [ngModel]="searchTerm" (ngModelChange)="onSearch($event)" />
+    </div>
+    <input class="filter-select" type="text" placeholder="Filtrar por módulo..." [ngModel]="filterModule" (ngModelChange)="onModuleChange($event)" />
+    <select class="filter-select" (change)="onFilterChange($any($event.target).value)">
+      <option value="">Todos los estados</option>
+      <option value="true">Activos</option>
+      <option value="false">Inactivos</option>
+    </select>
+  </div>
+
+  <div class="card">
+    <div *ngIf="isLoading" class="loading"><div class="spinner"></div><span>Cargando permisos...</span></div>
+    <div *ngIf="!isLoading" class="table-wrapper">
+      <table class="data-table">
+        <thead>
+          <tr><th>Clave</th><th>Nombre</th><th>Módulo</th><th>Estado</th><th>Acciones</th></tr>
+        </thead>
+        <tbody>
+          <tr *ngFor="let perm of permissions; trackBy: trackById">
+            <td><code class="key-chip">{{ perm.key }}</code></td>
+            <td><strong>{{ perm.name }}</strong></td>
+            <td><span class="module-chip">{{ perm.module }}</span></td>
+            <td><app-status-badge [isActive]="perm.isActive" /></td>
+            <td>
+              <div class="actions">
+                <button class="btn-icon btn-icon--detail" title="Ver detalles" (click)="openViewModal(perm)">
+                  <span class="material-icons">visibility</span>
+                </button>
+                <button class="btn-icon btn-icon--edit" title="Editar" (click)="openEditModal(perm)">
+                  <span class="material-icons">edit</span>
+                </button>
+                <button class="btn-icon" [class.btn-icon--deactivate]="perm.isActive" [class.btn-icon--activate]="!perm.isActive"
+                  [disabled]="isToggling[perm.id]" [title]="perm.isActive ? 'Desactivar' : 'Activar'" (click)="togglePermission(perm)">
+                  <span class="material-icons">{{ perm.isActive ? 'toggle_on' : 'toggle_off' }}</span>
+                </button>
+                <button class="btn-icon btn-icon--delete" [disabled]="isDeleting[perm.id]" title="Eliminar" (click)="deletePermission(perm)">
+                  <span class="material-icons">delete</span>
+                </button>
+              </div>
+            </td>
+          </tr>
+          <tr *ngIf="permissions.length === 0">
+            <td colspan="5" class="no-data"><span class="material-icons">lock_open</span><span>No se encontraron permisos</span></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <div *ngIf="!isLoading && totalPages > 1" class="pagination">
+      <span class="pagination__info">{{ (page - 1) * limit + 1 }}–{{ [page * limit, total] | slice:0:1 }} de {{ total }}</span>
+      <div class="pagination__controls">
+        <button class="pagination__btn" [disabled]="page === 1" (click)="goToPage(page - 1)"><span class="material-icons">chevron_left</span></button>
+        <button *ngFor="let p of pages" class="pagination__btn" [class.pagination__btn--active]="p === page" (click)="goToPage(p)">{{ p }}</button>
+        <button class="pagination__btn" [disabled]="page === totalPages" (click)="goToPage(page + 1)"><span class="material-icons">chevron_right</span></button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal emergente para Ver, Crear y Editar Permiso -->
+  <div *ngIf="isModalOpen" class="app-modal-overlay" (click)="onBackdropClick($event)">
+    <div class="app-modal-dialog" (click)="$event.stopPropagation()">
+      <div class="app-modal-header">
+        <div class="app-modal-title-group">
+          <div class="app-modal-icon-badge">
+            <span class="material-icons">
+              {{ modalMode === 'view' ? 'vpn_key' : (modalMode === 'edit' ? 'edit' : 'add_moderator') }}
+            </span>
+          </div>
+          <div>
+            <h2 class="app-modal-title">
+              {{ modalMode === 'view' ? 'Detalle de Permiso' : (modalMode === 'edit' ? 'Editar Permiso' : 'Nuevo Permiso') }}
+            </h2>
+            <p class="app-modal-subtitle">
+              {{ modalMode === 'view' ? selectedPermission?.key : (modalMode === 'edit' ? 'Modifica los datos del permiso' : 'Registra una nueva clave de permiso en el sistema') }}
+            </p>
+          </div>
+        </div>
+        <button type="button" class="app-modal-close-btn" (click)="closeModal()" title="Cerrar ventana">
+          <span class="material-icons">close</span>
+        </button>
+      </div>
+
+      <div class="app-modal-body">
+        <!-- MODO DETALLE / VIEW -->
+        <div *ngIf="modalMode === 'view' && selectedPermission" class="app-detail-grid">
+          <div class="app-detail-item">
+            <span class="app-detail-label">Clave</span>
+            <span class="app-detail-value"><code>{{ selectedPermission.key }}</code></span>
+          </div>
+          <div class="app-detail-item">
+            <span class="app-detail-label">Módulo</span>
+            <span class="app-detail-value">{{ selectedPermission.module }}</span>
+          </div>
+          <div class="app-detail-item app-detail-item--full">
+            <span class="app-detail-label">Nombre / Descripción</span>
+            <span class="app-detail-value">{{ selectedPermission.name }}</span>
+          </div>
+          <div class="app-detail-item">
+            <span class="app-detail-label">Estado</span>
+            <span class="app-detail-value">
+              <app-status-badge [isActive]="selectedPermission.isActive" />
+            </span>
+          </div>
+          <div class="app-detail-item">
+            <span class="app-detail-label">Identificador (ID)</span>
+            <span class="app-detail-value">#{{ selectedPermission.id }}</span>
+          </div>
+
+          <div class="app-modal-actions" style="grid-column: 1 / -1;">
+            <button type="button" class="app-btn app-btn--secondary" (click)="closeModal()">Cerrar</button>
+            <button type="button" class="app-btn app-btn--primary" (click)="openEditModal(selectedPermission)">
+              <span class="material-icons" style="font-size: 18px;">edit</span>
+              Editar
+            </button>
+          </div>
+        </div>
+
+        <!-- MODO FORMULARIO / CREATE & EDIT -->
+        <form *ngIf="modalMode !== 'view'" [formGroup]="permissionForm" (ngSubmit)="savePermissionModal()" novalidate>
+          <div class="form-grid">
+            <div class="field field--full">
+              <label class="field__label" for="permKey">Clave * <span class="field__hint">(formato: modulo.accion)</span></label>
+              <input
+                id="permKey"
+                class="field__input"
+                [class.field__input--error]="isInvalid('key')"
+                formControlName="key"
+                placeholder="ej: users.read"
+                type="text"
+              />
+              <span *ngIf="isInvalid('key')" class="field__error">{{ getError('key') }}</span>
+            </div>
+
+            <div class="field field--full">
+              <label class="field__label" for="permName">Nombre *</label>
+              <input
+                id="permName"
+                class="field__input"
+                [class.field__input--error]="isInvalid('name')"
+                formControlName="name"
+                placeholder="Ej: Consultar usuarios"
+                type="text"
+              />
+              <span *ngIf="isInvalid('name')" class="field__error">{{ getError('name') }}</span>
+            </div>
+
+            <div class="field field--full">
+              <label class="field__label" for="permModule">Módulo *</label>
+              <input
+                id="permModule"
+                class="field__input"
+                [class.field__input--error]="isInvalid('module')"
+                formControlName="module"
+                placeholder="Ej: users"
+                type="text"
+              />
+              <span *ngIf="isInvalid('module')" class="field__error">{{ getError('module') }}</span>
+            </div>
+          </div>
+
+          <div class="app-modal-actions">
+            <button type="button" class="app-btn app-btn--secondary" (click)="closeModal()">Cancelar</button>
+            <button type="submit" class="app-btn app-btn--primary" [disabled]="permissionForm.invalid || isSaving">
+              {{ isSaving ? 'Guardando...' : (modalMode === 'edit' ? 'Guardar Cambios' : 'Crear Permiso') }}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>

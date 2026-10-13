@@ -1,0 +1,421 @@
+<div class="page fade-in">
+  <div *ngIf="alert" class="alert" [class.alert--success]="alert.type === 'success'" [class.alert--error]="alert.type === 'error'">
+    <span class="material-icons">{{ alert.type === 'success' ? 'check_circle' : 'error' }}</span>
+    {{ alert.message }}
+  </div>
+
+  <app-page-header [title]="pageTitle" [subtitle]="pageSubtitle"
+    [buttonLabel]="canCreate ? 'Nuevo Recurso' : ''" buttonIcon="add" (buttonClick)="openCreateModal()" />
+
+  <div class="filters">
+    <div class="search-box">
+      <span class="material-icons search-box__icon">search</span>
+      <input class="search-box__input" type="text" placeholder="Buscar por nombre..."
+        [ngModel]="searchTerm" (ngModelChange)="onSearch($event)" />
+    </div>
+    <select class="filter-select" (change)="onTypeChange($any($event.target).value)">
+      <option value="">Todos los tipos</option>
+      <option *ngFor="let t of resourceTypes" [value]="t">{{ t }}</option>
+    </select>
+    <select class="filter-select" (change)="onStatusChange($any($event.target).value)">
+      <option value="">Todos los estados</option>
+      <option *ngFor="let s of resourceStatuses" [value]="s">{{ statusLabel(s) }}</option>
+    </select>
+  </div>
+
+  <div class="card">
+    <div *ngIf="isLoading" class="loading"><div class="spinner"></div><span>Cargando recursos...</span></div>
+    <div *ngIf="!isLoading" class="table-wrapper">
+      <table class="data-table">
+        <thead>
+          <tr><th>Nombre</th><th>Tipo</th><th>Estado</th><th>Área</th><th>Acciones</th></tr>
+        </thead>
+        <tbody>
+          <tr *ngFor="let r of resources; trackBy: trackById">
+            <td>
+              <div class="resource-cell">
+                <span class="material-icons resource-icon">{{ getResourceIcon(r.type) }}</span>
+                <div class="resource-info-col">
+                  <button type="button" class="resource-name-btn" (click)="openDetailModal(r)" title="Ver detalle y descargar archivo">
+                    <strong>{{ r.name }}</strong>
+                  </button>
+                  <span *ngIf="r.description" class="resource-desc">{{ r.description }}</span>
+                </div>
+              </div>
+            </td>
+            <td><span class="type-chip">{{ r.type }}</span></td>
+            <td>
+              <span class="status-chip" [class.status-chip--active]="r.status === 'ACTIVE'" [class.status-chip--archived]="r.status === 'ARCHIVED'">
+                {{ statusLabel(r.status) }}
+              </span>
+            </td>
+            <td>
+              <span class="area-chip" [title]="'ID: ' + r.areaId">
+                <span class="material-icons area-chip__icon">apartment</span>
+                {{ getAreaName(r.areaId) }}
+              </span>
+            </td>
+            <td>
+              <div class="actions">
+                <button class="btn-icon btn-icon--detail" title="Ver información del recurso" (click)="openDetailModal(r)">
+                  <span class="material-icons">visibility</span>
+                </button>
+                <button class="btn-icon btn-icon--edit" title="Editar" (click)="openEditModal(r)">
+                  <span class="material-icons">edit</span>
+                </button>
+                <button class="btn-icon btn-icon--upload" title="Subir archivo" (click)="navigateToUpload(r.id)">
+                  <span class="material-icons">upload_file</span>
+                </button>
+                <button class="btn-icon btn-icon--delete" [disabled]="isDeleting[r.id]" title="Eliminar" (click)="deleteResource(r)">
+                  <span class="material-icons">delete</span>
+                </button>
+              </div>
+            </td>
+          </tr>
+          <tr *ngIf="resources.length === 0">
+            <td colspan="5" class="no-data"><span class="material-icons">folder_off</span><span>No se encontraron recursos</span></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <div *ngIf="!isLoading && totalPages > 1" class="pagination">
+      <span class="pagination__info">{{ (page - 1) * limit + 1 }}–{{ [page * limit, total] | slice:0:1 }} de {{ total }}</span>
+      <div class="pagination__controls">
+        <button class="pagination__btn" [disabled]="page === 1" (click)="goToPage(page - 1)"><span class="material-icons">chevron_left</span></button>
+        <button *ngFor="let p of pages" class="pagination__btn" [class.pagination__btn--active]="p === page" (click)="goToPage(p)">{{ p }}</button>
+        <button class="pagination__btn" [disabled]="page === totalPages" (click)="goToPage(page + 1)"><span class="material-icons">chevron_right</span></button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal emergente con fondo oscurecido para Información y Descarga -->
+  <div *ngIf="isModalOpen" class="modal-overlay" (click)="onBackdropClick($event)">
+    <div class="modal-dialog" (click)="$event.stopPropagation()">
+      <!-- Encabezado del modal -->
+      <div class="modal-header">
+        <div class="modal-title-group">
+          <div class="modal-icon-badge">
+            <span class="material-icons">{{ getResourceIcon(selectedResource?.type) }}</span>
+          </div>
+          <div>
+            <h2 class="modal-title">{{ selectedResource?.name }}</h2>
+            <div class="modal-tags">
+              <span class="type-chip">{{ selectedResource?.type }}</span>
+              <span *ngIf="selectedResource?.status" class="status-chip"
+                [class.status-chip--active]="selectedResource?.status === 'ACTIVE'"
+                [class.status-chip--archived]="selectedResource?.status === 'ARCHIVED'">
+                {{ statusLabel(selectedResource?.status!) }}
+              </span>
+            </div>
+          </div>
+        </div>
+        <button type="button" class="modal-close-btn" (click)="closeDetailModal()" title="Cerrar ventana">
+          <span class="material-icons">close</span>
+        </button>
+      </div>
+
+      <!-- Contenido del modal -->
+      <div class="modal-body">
+        <div *ngIf="isLoadingDetail" class="modal-loading">
+          <div class="spinner"></div>
+          <span>Cargando información del recurso...</span>
+        </div>
+
+        <div *ngIf="!isLoadingDetail && selectedResource" class="modal-content">
+          <!-- Descripción del recurso si existe -->
+          <div *ngIf="selectedResource.description" class="detail-description">
+            <span class="material-icons desc-icon">format_quote</span>
+            <p>{{ selectedResource.description }}</p>
+          </div>
+
+          <!-- Información General del Recurso -->
+          <div class="detail-section">
+            <h4 class="section-title">
+              <span class="material-icons">info</span>
+              Información del Recurso
+            </h4>
+            <div class="meta-grid">
+              <div class="meta-item">
+                <span class="meta-label">ID del Recurso</span>
+                <div class="meta-val-copy">
+                  <span class="mono">{{ selectedResource.id }}</span>
+                  <button type="button" class="btn-copy" (click)="copyToClipboard(selectedResource.id)" title="Copiar ID">
+                    <span class="material-icons">{{ copiedId ? 'check' : 'content_copy' }}</span>
+                  </button>
+                </div>
+              </div>
+              <div class="meta-item">
+                <span class="meta-label">Área Asignada</span>
+                <div class="meta-named-val">
+                  <span class="material-icons meta-icon">apartment</span>
+                  <div class="meta-named-info">
+                    <strong class="meta-val-name">{{ getAreaName(selectedResource.areaId) }}</strong>
+                    <span class="meta-val-sub mono">{{ selectedResource.areaId }}</span>
+                  </div>
+                </div>
+              </div>
+              <div class="meta-item">
+                <span class="meta-label">Creado por (Usuario)</span>
+                <div class="meta-named-val">
+                  <span class="material-icons meta-icon">person</span>
+                  <div class="meta-named-info">
+                    <strong class="meta-val-name">{{ getUserName(selectedResource.createdById) }}</strong>
+                    <span class="meta-val-sub" *ngIf="getUserEmail(selectedResource.createdById)">
+                      {{ getUserEmail(selectedResource.createdById) }}
+                    </span>
+                    <span class="meta-val-sub mono" *ngIf="!getUserEmail(selectedResource.createdById)">
+                      {{ selectedResource.createdById }}
+                    </span>
+                  </div>
+                </div>
+              </div>
+              <div class="meta-item">
+                <span class="meta-label">Fecha de Creación</span>
+                <span class="meta-val">{{ selectedResource.createdAt | date:'dd/MM/yyyy HH:mm:ss' }}</span>
+              </div>
+              <div class="meta-item">
+                <span class="meta-label">Última Actualización</span>
+                <span class="meta-val">{{ selectedResource.updatedAt | date:'dd/MM/yyyy HH:mm:ss' }}</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Sección de Archivo Adjunto y Descarga -->
+          <div class="detail-section">
+            <h4 class="section-title">
+              <span class="material-icons">download</span>
+              Archivo o Imagen Adjunto
+            </h4>
+
+            <!-- Archivo principal subido -->
+            <div *ngIf="selectedResource.originalFileName || selectedResource.s3Key" class="file-card">
+              <div class="file-icon-box">
+                <span class="material-icons">{{ getFileIcon(selectedResource.mimeType) }}</span>
+              </div>
+              <div class="file-info">
+                <strong class="file-name">{{ selectedResource.originalFileName || 'archivo-adjunto' }}</strong>
+                <div class="file-meta">
+                  <span class="file-size">{{ formatFileSize(selectedResource.fileSize) }}</span>
+                  <span *ngIf="selectedResource.mimeType" class="file-mime">{{ selectedResource.mimeType }}</span>
+                </div>
+              </div>
+              <div class="file-action">
+                <button *ngIf="isImageMime(selectedResource.mimeType) && fileDetail?.downloadUrl"
+                  type="button" class="btn-download btn-download--view" (click)="openImageViewer(fileDetail?.downloadUrl, selectedResource.originalFileName || selectedResource.name)" title="Ver imagen completa">
+                  <span class="material-icons">visibility</span>
+                  Ver
+                </button>
+                <a *ngIf="fileDetail?.downloadUrl" [href]="fileDetail?.downloadUrl" target="_blank" download class="btn-download" title="Descargar archivo">
+                  <span class="material-icons">download</span>
+                  Descargar
+                </a>
+                <button *ngIf="!fileDetail?.downloadUrl" type="button" class="btn-download" (click)="triggerDownload(selectedResource)" title="Descargar archivo">
+                  <span class="material-icons">download</span>
+                  Descargar
+                </button>
+              </div>
+            </div>
+
+            <!-- Imagen de portada si existe -->
+            <div *ngIf="imageDetail?.url || selectedResource.coverImageUrl" class="cover-card">
+              <div class="cover-preview" (click)="openImageViewer(imageDetail?.url || selectedResource.coverImageUrl, selectedResource.name)" title="Click para ampliar imagen">
+                <img [src]="imageDetail?.url || selectedResource.coverImageUrl" alt="Portada del recurso" />
+                <div class="cover-preview-overlay">
+                  <span class="material-icons">zoom_in</span>
+                  <span>Ver grande</span>
+                </div>
+              </div>
+              <div class="cover-info">
+                <strong>Imagen / Portada</strong>
+                <div class="cover-actions">
+                  <button type="button" class="btn-download-cover btn-download-cover--view" (click)="openImageViewer(imageDetail?.url || selectedResource.coverImageUrl, selectedResource.name)" title="Ver imagen en tamaño completo">
+                    <span class="material-icons">visibility</span>
+                    Ver imagen
+                  </button>
+                  <a [href]="imageDetail?.url || selectedResource.coverImageUrl" target="_blank" download class="btn-download-cover btn-download-cover--download" title="Descargar imagen en tu equipo">
+                    <span class="material-icons">download</span>
+                    Descargar
+                  </a>
+                </div>
+              </div>
+            </div>
+
+            <!-- Enlace URL externo si existe -->
+            <div *ngIf="selectedResource.url" class="url-card">
+              <span class="material-icons url-icon">link</span>
+              <div class="url-info">
+                <span class="url-label">Enlace externo:</span>
+                <a [href]="selectedResource.url" target="_blank" rel="noopener noreferrer" class="url-link">
+                  {{ selectedResource.url }}
+                  <span class="material-icons link-external-icon">open_in_new</span>
+                </a>
+              </div>
+            </div>
+
+            <!-- Estado sin archivo ni url -->
+            <div *ngIf="!selectedResource.originalFileName && !selectedResource.s3Key && !selectedResource.url && !selectedResource.coverImageUrl" class="empty-file-notice">
+              <span class="material-icons empty-file-icon">attach_file_off</span>
+              <div class="empty-file-text">
+                <p>Este recurso no tiene un archivo o portada adjunto todavía.</p>
+                <button type="button" class="btn-upload-link" (click)="navigateToUpload(selectedResource.id)">
+                  <span class="material-icons">upload_file</span>
+                  Subir archivo o imagen ahora
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Pie del modal -->
+      <div class="modal-footer">
+        <button type="button" class="btn-modal btn-modal--secondary" (click)="closeDetailModal()">
+          Cerrar
+        </button>
+        <button *ngIf="selectedResource" type="button" class="btn-modal btn-modal--action" (click)="navigateToUpload(selectedResource.id)">
+          <span class="material-icons">upload_file</span>
+          Subir / Cambiar Archivo
+        </button>
+        <button *ngIf="selectedResource" type="button" class="btn-modal btn-modal--primary" (click)="navigateToEdit(selectedResource.id)">
+          <span class="material-icons">edit</span>
+          Editar Recurso
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Visor de imagen en pantalla completa (Lightbox) -->
+  <div *ngIf="activeImageViewerUrl" class="image-lightbox-overlay" (click)="closeImageViewer()" role="dialog" aria-modal="true">
+    <div class="image-lightbox-container" (click)="$event.stopPropagation()">
+      <div class="image-lightbox-header">
+        <button type="button" class="image-lightbox-back-btn" (click)="closeImageViewer()" title="Retroceder / Volver al recurso (Esc)">
+          <span class="material-icons">arrow_back</span>
+          <span>Volver</span>
+        </button>
+        <span class="image-lightbox-title" [title]="activeImageTitle">{{ activeImageTitle }}</span>
+        <div class="image-lightbox-actions">
+          <a [href]="activeImageViewerUrl" target="_blank" download class="image-lightbox-action-btn" title="Descargar imagen">
+            <span class="material-icons">download</span>
+            <span>Descargar</span>
+          </a>
+          <button type="button" class="image-lightbox-close-btn" (click)="closeImageViewer()" title="Cerrar (Esc)">
+            <span class="material-icons">close</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="image-lightbox-body" (click)="closeImageViewer()">
+        <img [src]="activeImageViewerUrl" [alt]="activeImageTitle" class="image-lightbox-img" (click)="$event.stopPropagation()" />
+      </div>
+
+      <div class="image-lightbox-footer" (click)="closeImageViewer()">
+        <span class="image-lightbox-hint">
+          <span class="material-icons">touch_app</span>
+          Haz clic fuera de la imagen o presiona la flecha Volver para retroceder
+        </span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal emergente para Crear y Editar Recurso -->
+  <div *ngIf="isFormModalOpen" class="app-modal-overlay" (click)="onFormBackdropClick($event)">
+    <div class="app-modal-dialog" (click)="$event.stopPropagation()">
+      <div class="app-modal-header">
+        <div class="app-modal-title-group">
+          <div class="app-modal-icon-badge">
+            <span class="material-icons">
+              {{ formModalMode === 'edit' ? 'edit_note' : 'post_add' }}
+            </span>
+          </div>
+          <div>
+            <h2 class="app-modal-title">
+              {{ formModalMode === 'edit' ? 'Editar Recurso' : 'Nuevo Recurso' }}
+            </h2>
+            <p class="app-modal-subtitle">
+              {{ formModalMode === 'edit' ? editingResource?.name : 'Ingresa los datos para registrar un nuevo recurso' }}
+            </p>
+          </div>
+        </div>
+        <button type="button" class="app-modal-close-btn" (click)="closeFormModal()" title="Cerrar ventana">
+          <span class="material-icons">close</span>
+        </button>
+      </div>
+
+      <div class="app-modal-body">
+        <form [formGroup]="resourceForm" (ngSubmit)="saveResourceModal()" novalidate>
+          <div class="form-grid">
+            <div class="field field--full">
+              <label class="field__label" for="resName">Nombre del Recurso *</label>
+              <input
+                id="resName"
+                class="field__input"
+                [class.field__input--error]="isResourceInvalid('name')"
+                formControlName="name"
+                placeholder="Ej: Manual de procedimientos"
+                type="text"
+              />
+              <span *ngIf="isResourceInvalid('name')" class="field__error">{{ getResourceError('name') }}</span>
+            </div>
+
+            <div class="field">
+              <label class="field__label" for="resType">Tipo *</label>
+              <select id="resType" class="field__select" formControlName="type">
+                <option *ngFor="let t of resourceTypes" [value]="t">{{ t }}</option>
+              </select>
+            </div>
+
+            <div class="field">
+              <label class="field__label" for="resStatus">Estado *</label>
+              <select id="resStatus" class="field__select" formControlName="status">
+                <option *ngFor="let s of resourceStatuses" [value]="s">{{ statusLabel(s) }}</option>
+              </select>
+            </div>
+
+            <div class="field field--full" *ngIf="formModalMode === 'create' && !isAreaScoped && !isUserScoped">
+              <label class="field__label" for="resAreaId">Área *</label>
+              <select
+                id="resAreaId"
+                class="field__select"
+                [class.field__input--error]="isResourceInvalid('areaId')"
+                formControlName="areaId"
+              >
+                <option [ngValue]="null" disabled>Selecciona un área</option>
+                <option *ngFor="let a of availableAreas" [ngValue]="a.id">{{ a.name }}</option>
+              </select>
+              <span *ngIf="isResourceInvalid('areaId')" class="field__error">{{ getResourceError('areaId') }}</span>
+            </div>
+
+            <div class="field field--full">
+              <label class="field__label" for="resUrl">URL de Referencia <span class="field__hint">(opcional)</span></label>
+              <input
+                id="resUrl"
+                class="field__input"
+                formControlName="url"
+                placeholder="https://ejemplo.com/documento"
+                type="url"
+              />
+            </div>
+
+            <div class="field field--full">
+              <label class="field__label" for="resDesc">Descripción</label>
+              <textarea
+                id="resDesc"
+                class="field__textarea"
+                formControlName="description"
+                placeholder="Descripción detallada del recurso (opcional)"
+                rows="3"
+              ></textarea>
+            </div>
+          </div>
+
+          <div class="app-modal-actions">
+            <button type="button" class="app-btn app-btn--secondary" (click)="closeFormModal()">Cancelar</button>
+            <button type="submit" class="app-btn app-btn--primary" [disabled]="resourceForm.invalid || isSavingResource">
+              {{ isSavingResource ? 'Guardando...' : (formModalMode === 'edit' ? 'Guardar Cambios' : 'Crear Recurso') }}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>

@@ -1,0 +1,90 @@
+<div class="login-container fade-in">
+  <div class="login-card glass-card">
+    <div class="login-card__header">
+      <mat-icon class="login-card__icon">hub</mat-icon>
+      <h1 class="login-card__title gradient-text">SGAR</h1>
+      <p class="login-card__subtitle">Sistema de Gestión de Recursos</p>
+    </div>
+
+    <div class="login-card__body">
+      @if (isGoogleConfigured) {
+        <p class="login-card__description">
+          Inicia sesión con tu cuenta de Google para acceder al sistema.
+        </p>
+        <div id="google-signin-btn" class="login-card__google-btn"></div>
+      }
+
+      @if (isDevMode) {
+        <div class="login-card__dev-box">
+          <div class="login-card__dev-header">
+            <mat-icon>terminal</mat-icon>
+            <span>Acceso Rápido — Entorno de Desarrollo</span>
+          </div>
+
+          <div class="login-card__accounts-list">
+            @for (acc of testAccounts; track acc.email) {
+              <button
+                type="button"
+                class="login-card__account-item"
+                [disabled]="isLoading()"
+                (click)="loginDev(acc.email)">
+                <div class="account-item__avatar">
+                  <mat-icon>{{ acc.icon }}</mat-icon>
+                </div>
+                <div class="account-item__info">
+                  <span class="account-item__name">{{ acc.name }}</span>
+                  <span class="account-item__email">{{ acc.email }}</span>
+                </div>
+                <span class="account-item__badge" [class]="'badge--' + acc.badge">{{ acc.role }}</span>
+              </button>
+            }
+          </div>
+
+          <div class="login-card__custom-divider">
+            <span>o ingresa cualquier correo</span>
+          </div>
+
+          <div class="login-card__custom-email">
+            <input
+              #customEmailInput
+              type="email"
+              placeholder="ejemplo@correo.com"
+              class="login-card__custom-input"
+              [disabled]="isLoading()"
+              (keyup.enter)="loginDev(customEmailInput.value)" />
+            <button
+              mat-flat-button
+              color="primary"
+              class="login-card__custom-btn"
+              [disabled]="isLoading() || !customEmailInput.value"
+              (click)="loginDev(customEmailInput.value)">
+              Acceder
+            </button>
+          </div>
+        </div>
+      }
+
+      @if (isLoading()) {
+        <div class="login-card__loading">
+          <mat-icon class="spin-icon">sync</mat-icon>
+          <span>Conectando e iniciando sesión...</span>
+        </div>
+      }
+
+      @if (error()) {
+        <p class="login-card__error">
+          <mat-icon>error_outline</mat-icon>
+          {{ error() }}
+        </p>
+      }
+    </div>
+
+    <div class="login-card__footer">
+      <p class="login-card__terms-notice">
+        Al acceder al sistema, confirmas tu adhesión a los
+        <a routerLink="/terms" class="login-card__terms-link">Términos y Condiciones</a> del SGAR.
+      </p>
+      <p class="login-card__copyright">SGAR &copy; {{ currentYear }} &bull; Arquitectura Cloud AWS</p>
+    </div>
+  </div>
+</div>
