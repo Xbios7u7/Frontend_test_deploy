@@ -1,6 +1,6 @@
 export const environment = {
   production: true,
-  googleClientId: 'YOUR_GOOGLE_CLIENT_ID',
+  googleClientId: '1078493176490-i3jbjsjqp1g3p53dpl5q7kjt38vlcbkq.apps.googleusercontent.com',
 
   // Configuración de API Gateway unificado en AWS
   apiGateway: {
