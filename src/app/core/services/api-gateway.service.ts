@@ -1,5 +1,6 @@
 import { Injectable } from '@angular/core';
 import { environment } from '../../../environments/environment';
+import { generateUUID } from '../utils/uuid.util';
 
 export interface ApiGatewayConfig {
   enabled: boolean;
@@ -47,10 +48,7 @@ export class ApiGatewayService {
    * Genera un ID de correlación único para trazabilidad distribuida en el API Gateway y microservicios.
    */
   generateCorrelationId(): string {
-    if (typeof crypto !== 'undefined' && crypto.randomUUID) {
-      return crypto.randomUUID();
-    }
-    return `req-${Date.now()}-${Math.random().toString(36).substring(2, 9)}`;
+    return generateUUID();
   }
 
   /**

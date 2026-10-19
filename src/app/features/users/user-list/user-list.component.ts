@@ -10,6 +10,7 @@ import { AreasService, Area } from '../../areas/services/areas.service';
 import { StatusBadgeComponent } from '../../../shared/components/status-badge/status-badge.component';
 import { PageHeaderComponent } from '../../../shared/components/page-header/page-header.component';
 import { AuthService } from '../../../core/auth';
+import { generateUUID } from '../../../core/utils/uuid.util';
 
 @Component({
   selector: 'app-user-list',
@@ -309,7 +310,7 @@ export default class UserListComponent implements OnInit, OnDestroy {
       const dto: CreateUserDto = {
         name: value.name,
         email: value.email,
-        googleSub: `pending_${crypto.randomUUID()}`,
+        googleSub: `pending_${generateUUID()}`,
         roleId: Number(value.roleId),
         areaId: areaId || null,
       };

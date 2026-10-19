@@ -8,6 +8,7 @@ import { AreasService, Area } from '../../areas/services/areas.service';
 import { RolesService, Role } from '../../roles/services/roles.service';
 import { PageHeaderComponent } from '../../../shared/components/page-header/page-header.component';
 import { AuthService } from '../../../core/auth';
+import { generateUUID } from '../../../core/utils/uuid.util';
 
 @Component({
   selector: 'app-user-form',
@@ -270,7 +271,7 @@ export default class UserFormComponent implements OnInit {
       const dto: CreateUserDto = {
         name:      value.name,
         email:     value.email,
-        googleSub: value.googleSub?.trim() || `pending_${crypto.randomUUID()}`,
+        googleSub: value.googleSub?.trim() || `pending_${generateUUID()}`,
         roleId:    Number(value.roleId),
         areaId:    areaId || null,
       };
