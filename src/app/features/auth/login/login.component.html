@@ -46,18 +46,18 @@
 
           <div class="login-card__custom-email">
             <input
-              #customEmailInput
               type="email"
               placeholder="ejemplo@correo.com"
               class="login-card__custom-input"
               [disabled]="isLoading()"
-              (keyup.enter)="loginDev(customEmailInput.value)" />
+              [(ngModel)]="customEmail"
+              (keyup.enter)="loginDev(customEmail)" />
             <button
               mat-flat-button
               color="primary"
               class="login-card__custom-btn"
-              [disabled]="isLoading() || !customEmailInput.value"
-              (click)="loginDev(customEmailInput.value)">
+              [disabled]="isLoading() || !customEmail.trim()"
+              (click)="loginDev(customEmail)">
               Acceder
             </button>
           </div>

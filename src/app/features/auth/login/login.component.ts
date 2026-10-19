@@ -30,6 +30,7 @@ export default class LoginComponent implements OnInit {
   readonly isLoading = signal(false);
   readonly currentYear = new Date().getFullYear();
   readonly isDevMode = !environment.production;
+  customEmail = '';
 
   readonly isGoogleConfigured =
     Boolean(environment.googleClientId) &&
