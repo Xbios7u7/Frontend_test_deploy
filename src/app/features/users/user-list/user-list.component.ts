@@ -751,6 +751,7 @@ export default class UserListComponent implements OnInit, OnDestroy {
         this.users = this.users.filter((u) => u.id !== user.id);
         this.total = Math.max(0, this.total - 1);
         delete this.isDeleting[user.id];
+        delete this.avatarUrls[user.id];
         this.showAlert('success', 'Usuario eliminado correctamente.');
       },
       error: () => {
