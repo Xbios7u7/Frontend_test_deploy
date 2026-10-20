@@ -75,7 +75,9 @@
             </td>
             <td class="text-muted">{{ user.email }}</td>
             <td>
-              <span class="role-chip">Rol {{ user.roleId }}</span>
+              <span class="role-chip" [ngClass]="getRoleBadgeClass(user.roleId)">
+                {{ getRoleName(user.roleId) }}
+              </span>
             </td>
             <td>
               <app-status-badge [isActive]="user.isActive" />

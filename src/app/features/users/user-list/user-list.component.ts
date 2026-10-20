@@ -12,6 +12,7 @@ import { StatusBadgeComponent } from '../../../shared/components/status-badge/st
 import { PageHeaderComponent } from '../../../shared/components/page-header/page-header.component';
 import { AuthService } from '../../../core/auth';
 import { generateUUID } from '../../../core/utils/uuid.util';
+import { compressImage } from '../../../core/utils/image-compress.util';
 
 @Component({
   selector: 'app-user-list',
@@ -225,7 +226,7 @@ export default class UserListComponent implements OnInit, OnDestroy {
 
     this.rolesService.findAll({ limit: 100 }).subscribe({
       next: (res) => {
-        this.roles = res.data.filter((r) => r.isActive);
+        this.roles = res.data;
       },
       error: () => {},
     });
@@ -236,27 +237,36 @@ export default class UserListComponent implements OnInit, OnDestroy {
     });
   }
 
-  onAvatarFileSelected(event: Event): void {
+  async onAvatarFileSelected(event: Event): Promise<void> {
     const input = event.target as HTMLInputElement;
     if (!input.files || input.files.length === 0) return;
-    const file = input.files[0];
+    const rawFile = input.files[0];
 
     const allowed = ['image/jpeg', 'image/png', 'image/webp'];
-    if (!allowed.includes(file.type)) {
+    if (!allowed.includes(rawFile.type)) {
       this.showAlert('error', 'Formato no admitido. Selecciona una imagen JPEG, PNG o WebP.');
       input.value = '';
       return;
     }
 
-    if (file.size > 5 * 1024 * 1024) {
-      this.showAlert('error', 'La imagen no debe superar los 5 MiB.');
+    if (rawFile.size > 20 * 1024 * 1024) {
+      this.showAlert('error', 'La imagen no debe superar los 20 MiB.');
       input.value = '';
       return;
     }
 
-    this.selectedAvatarFile = file;
-    this.avatarPreviewUrl = URL.createObjectURL(file);
-    this.isAvatarRemoved = false;
+    try {
+      // Redimensionar y comprimir a 512x512 JPEG (~50KB) en el navegador
+      // Esto elimina el error HTTP 413 de Nginx y garantiza una subida instantánea
+      const compressed = await compressImage(rawFile, 512, 0.88);
+      this.selectedAvatarFile = compressed;
+      this.avatarPreviewUrl = URL.createObjectURL(compressed);
+      this.isAvatarRemoved = false;
+    } catch {
+      this.selectedAvatarFile = rawFile;
+      this.avatarPreviewUrl = URL.createObjectURL(rawFile);
+      this.isAvatarRemoved = false;
+    }
   }
 
   removeAvatar(): void {
@@ -358,10 +368,11 @@ export default class UserListComponent implements OnInit, OnDestroy {
   }
 
   get contextualRoles(): Role[] {
+    const activeRoles = this.roles.filter((r) => r.isActive);
     if (this.isAreaScoped) {
-      return this.roles.filter((r) => !r.name.toLowerCase().includes('admin'));
+      return activeRoles.filter((r) => !r.name.toLowerCase().includes('admin'));
     }
-    return this.roles;
+    return activeRoles;
   }
 
   getRoleDisplayLabel(role: Role): string {
@@ -485,10 +496,22 @@ export default class UserListComponent implements OnInit, OnDestroy {
               if (this.avatarPreviewUrl) {
                 this.avatarUrls[userId] = this.avatarPreviewUrl;
               }
+              // Obtener URL firmada definitiva desde S3
+              this.usersService.getAvatar(userId, areaId || undefined).subscribe({
+                next: (res) => {
+                  if (res?.url) {
+                    this.avatarUrls[userId] = res.url;
+                  }
+                },
+                error: () => {},
+              });
               callback();
             },
-            error: () => {
-              this.showAlert('error', `${successMsg}, pero ocurrió un error al subir el avatar.`);
+            error: (err) => {
+              const msg = err?.status === 413
+                ? 'La imagen supera el límite permitido por el servidor (413).'
+                : `${successMsg}, pero ocurrió un error al subir el avatar.`;
+              this.showAlert('error', msg);
               callback();
             },
           });
@@ -620,7 +643,26 @@ export default class UserListComponent implements OnInit, OnDestroy {
   getRoleName(roleId?: number | null): string {
     if (!roleId) return 'Sin rol';
     const r = this.roles.find((role) => role.id === roleId);
-    return r ? r.name : `Rol ${roleId}`;
+    if (r?.name) return r.name;
+
+    const fallbackMap: Record<number, string> = {
+      1: 'superadministrador',
+      2: 'superadministrador',
+      3: 'administrador',
+      4: 'usuario normal',
+      5: 'auditor',
+      6: 'Usuario Regular',
+      7: 'Operador',
+    };
+    return fallbackMap[roleId] ?? `Rol ${roleId}`;
+  }
+
+  getRoleBadgeClass(roleId?: number | null): string {
+    const name = this.getRoleName(roleId).toLowerCase();
+    if (name.includes('super')) return 'role-chip--super';
+    if (name.includes('admin')) return 'role-chip--admin';
+    if (name.includes('audit')) return 'role-chip--audit';
+    return 'role-chip--user';
   }
 
   getAreaName(areaId?: string | null): string {

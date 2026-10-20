@@ -10,6 +10,7 @@ import { PermissionsService } from '../../permissions/services/permissions.servi
 import { PageHeaderComponent } from '../../../shared/components/page-header/page-header.component';
 import { AuthService } from '../../../core/auth';
 import { generateUUID } from '../../../core/utils/uuid.util';
+import { compressImage } from '../../../core/utils/image-compress.util';
 
 @Component({
   selector: 'app-user-form',
@@ -160,26 +161,32 @@ export default class UserFormComponent implements OnInit {
 
   /* ════════════ avatar handlers ════════════ */
 
-  onAvatarFileSelected(event: Event): void {
+  async onAvatarFileSelected(event: Event): Promise<void> {
     const input = event.target as HTMLInputElement;
     if (!input.files || input.files.length === 0) return;
-    const file = input.files[0];
+    const rawFile = input.files[0];
 
     const allowed = ['image/jpeg', 'image/png', 'image/webp'];
-    if (!allowed.includes(file.type)) {
+    if (!allowed.includes(rawFile.type)) {
       this.showAlert('error', 'Formato no admitido. Selecciona una imagen JPEG, PNG o WebP.');
       input.value = '';
       return;
     }
 
-    if (file.size > 5 * 1024 * 1024) {
-      this.showAlert('error', 'La imagen no debe superar los 5 MiB.');
+    if (rawFile.size > 20 * 1024 * 1024) {
+      this.showAlert('error', 'La imagen no debe superar los 20 MiB.');
       input.value = '';
       return;
     }
 
-    this.selectedAvatarFile = file;
-    this.avatarPreviewUrl = URL.createObjectURL(file);
+    try {
+      const compressed = await compressImage(rawFile, 512, 0.88);
+      this.selectedAvatarFile = compressed;
+      this.avatarPreviewUrl = URL.createObjectURL(compressed);
+    } catch {
+      this.selectedAvatarFile = rawFile;
+      this.avatarPreviewUrl = URL.createObjectURL(rawFile);
+    }
   }
 
   removeAvatar(): void {
