@@ -206,23 +206,27 @@ export default class UserListComponent implements OnInit, OnDestroy {
   }
 
   private loadSelectData(): void {
+    if (this.isAreaScoped) {
+      // En contexto de área solo se permiten roles no administrativos
+      // Se evita llamar a /admin/roles que retorna 403 (solo superadmin)
+      this.roles = [
+        { id: 4, name: 'usuario normal', description: 'Operador del área', isActive: true, createdAt: '', updatedAt: '' },
+        { id: 6, name: 'Usuario Regular', description: 'Usuario regular del área', isActive: true, createdAt: '', updatedAt: '' },
+      ];
+      return;
+    }
+
     this.rolesService.findAll({ limit: 100 }).subscribe({
       next: (res) => {
-        let active = res.data.filter((r) => r.isActive);
-        if (this.isAreaScoped) {
-          active = active.filter((r) => !r.name.toLowerCase().includes('admin'));
-        }
-        this.roles = active;
+        this.roles = res.data.filter((r) => r.isActive);
       },
       error: () => {},
     });
 
-    if (!this.isAreaScoped) {
-      this.areasService.findAll({ limit: 100 }).subscribe({
-        next: (res) => (this.areas = res.data.filter((a) => a.isActive)),
-        error: () => {},
-      });
-    }
+    this.areasService.findAll({ limit: 100 }).subscribe({
+      next: (res) => (this.areas = res.data.filter((a) => a.isActive)),
+      error: () => {},
+    });
   }
 
   openCreateModal(): void {

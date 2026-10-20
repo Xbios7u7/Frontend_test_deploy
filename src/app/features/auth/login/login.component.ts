@@ -1,4 +1,4 @@
-import { Component, inject, OnInit, signal } from '@angular/core';
+import { Component, inject, OnInit, AfterViewInit, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
@@ -24,7 +24,7 @@ interface TestAccount {
   templateUrl: './login.component.html',
   styleUrl: './login.component.css',
 })
-export default class LoginComponent implements OnInit {
+export default class LoginComponent implements OnInit, AfterViewInit {
   private readonly authService = inject(AuthService);
   readonly error = signal<string | null>(null);
   readonly isLoading = signal(false);
@@ -97,32 +97,54 @@ export default class LoginComponent implements OnInit {
     });
   }
 
-  ngOnInit(): void {
+  ngOnInit(): void {}
+
+  ngAfterViewInit(): void {
     if (this.isGoogleConfigured) {
-      this.loadGoogleScript();
+      this.setupGoogleButton();
     }
   }
 
-  private loadGoogleScript(): void {
-    if (typeof document === 'undefined') return;
+  private setupGoogleButton(): void {
+    if (typeof window === 'undefined' || typeof document === 'undefined') return;
 
-    const existingScript = document.getElementById('google-gsi-script');
-    if (existingScript) {
-      this.initializeGoogle();
+    // Si la librería de Google ya existe en memoria (ej. tras logout)
+    if (typeof google !== 'undefined' && google.accounts?.id) {
+      this.renderGoogleButton();
       return;
     }
 
+    // Si el script ya existe en el DOM y está terminando de cargar
+    const existingScript = document.getElementById('google-gsi-script');
+    if (existingScript) {
+      existingScript.addEventListener('load', () => this.renderGoogleButton());
+      return;
+    }
+
+    // Si es la primera carga, insertar el script
     const script = document.createElement('script');
     script.id = 'google-gsi-script';
     script.src = 'https://accounts.google.com/gsi/client';
     script.async = true;
     script.defer = true;
-    script.onload = () => this.initializeGoogle();
+    script.onload = () => this.renderGoogleButton();
     document.head.appendChild(script);
   }
 
-  private initializeGoogle(): void {
-    if (typeof google === 'undefined') return;
+  private renderGoogleButton(attempts = 0): void {
+    if (typeof google === 'undefined' || !google.accounts?.id) return;
+
+    const btnContainer = document.getElementById('google-signin-btn');
+    if (!btnContainer) {
+      // Reintentar si el contenedor en la plantilla aún no está listo
+      if (attempts < 10) {
+        setTimeout(() => this.renderGoogleButton(attempts + 1), 50);
+      }
+      return;
+    }
+
+    // Limpiar contenido previo para evitar botones duplicados
+    btnContainer.innerHTML = '';
 
     google.accounts.id.initialize({
       client_id: environment.googleClientId,
@@ -132,7 +154,7 @@ export default class LoginComponent implements OnInit {
     });
 
     google.accounts.id.renderButton(
-      document.getElementById('google-signin-btn'),
+      btnContainer,
       {
         theme: 'filled_black',
         size: 'large',

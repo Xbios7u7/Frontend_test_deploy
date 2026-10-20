@@ -88,35 +88,27 @@ export default class UserFormComponent implements OnInit {
   /* ════════════ carga de datos ════════════ */
 
   private loadSelectData(): void {
-    // Carga roles y áreas para los dropdowns
+    if (this.isAreaScoped) {
+      // En contexto de área solo se permiten roles no administrativos
+      // Se evita llamar a /admin/roles que retorna 403 (solo superadmin)
+      this.roles = [
+        { id: 4, name: 'usuario normal', description: 'Operador del área', isActive: true, createdAt: '', updatedAt: '' },
+        { id: 6, name: 'Usuario Regular', description: 'Usuario regular del área', isActive: true, createdAt: '', updatedAt: '' },
+      ];
+      return;
+    }
+
     this.rolesService.findAll({ limit: 100 }).subscribe({
       next: (res) => {
-        let activeRoles = res.data.filter((r) => r.isActive);
-        // Si es area admin, solo permitir roles no administrativos (AREA-ADMIN.md)
-        if (this.isAreaScoped) {
-          activeRoles = activeRoles.filter((r) => {
-            const lower = r.name.toLowerCase();
-            return !lower.includes('admin');
-          });
-        }
-        this.roles = activeRoles;
+        this.roles = res.data.filter((r) => r.isActive);
       },
-      error: () => {
-        if (this.isAreaScoped) {
-          this.roles = [
-            { id: 4, name: 'usuario normal', description: 'Operador del área', isActive: true, createdAt: '', updatedAt: '' },
-            { id: 6, name: 'Usuario Regular', description: 'Usuario regular del área', isActive: true, createdAt: '', updatedAt: '' },
-          ];
-        }
-      },
+      error: () => {},
     });
 
-    if (!this.isAreaScoped) {
-      this.areasService.findAll({ limit: 100 }).subscribe({
-        next: (res) => (this.areas = res.data.filter((a) => a.isActive)),
-        error: () => {},
-      });
-    }
+    this.areasService.findAll({ limit: 100 }).subscribe({
+      next: (res) => (this.areas = res.data.filter((a) => a.isActive)),
+      error: () => {},
+    });
   }
 
   private loadUser(id: string): void {
