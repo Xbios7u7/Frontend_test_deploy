@@ -173,7 +173,8 @@ export default class UserListComponent implements OnInit, OnDestroy {
     const areaId = this.isAreaScoped ? this.authService.userAreaId() ?? undefined : undefined;
     for (const user of this.users) {
       const hasAvatar = !!(user.avatarS3Key || (user as any).avatar_s3_key);
-      if (hasAvatar && !this.avatarUrls[user.id]) {
+      const needsUrl = !this.avatarUrls[user.id] || this.avatarUrls[user.id].startsWith('blob:');
+      if (hasAvatar && needsUrl) {
         this.usersService.getAvatar(user.id, areaId).subscribe({
           next: (res) => {
             if (res?.url) {
@@ -486,39 +487,48 @@ export default class UserListComponent implements OnInit, OnDestroy {
 
     const finishSave = (userId: string, successMsg: string) => {
       const handleAvatar = (callback: () => void) => {
+        const targetArea = this.isAreaScoped ? (this.authService.userAreaId() ?? undefined) : undefined;
         if (this.selectedAvatarFile && userId) {
-          const upload$ = this.isAreaScoped && areaId
-            ? this.usersService.uploadAvatarByArea(areaId, userId, this.selectedAvatarFile)
+          const upload$ = this.isAreaScoped && targetArea
+            ? this.usersService.uploadAvatarByArea(targetArea, userId, this.selectedAvatarFile)
             : this.usersService.uploadAvatar(userId, this.selectedAvatarFile);
 
           upload$.subscribe({
             next: () => {
-              if (this.avatarPreviewUrl) {
-                this.avatarUrls[userId] = this.avatarPreviewUrl;
-              }
-              // Obtener URL firmada definitiva desde S3
-              this.usersService.getAvatar(userId, areaId || undefined).subscribe({
+              // Obtener URL firmada definitiva desde S3 y actualizar estado
+              this.usersService.getAvatar(userId, targetArea).subscribe({
                 next: (res) => {
                   if (res?.url) {
                     this.avatarUrls[userId] = res.url;
+                    if (this.authService.profile()?.id === userId) {
+                      this.authService.updateAvatarUrl(res.url);
+                    }
                   }
+                  callback();
                 },
-                error: () => {},
+                error: () => {
+                  if (this.avatarPreviewUrl) {
+                    this.avatarUrls[userId] = this.avatarPreviewUrl;
+                  }
+                  callback();
+                },
               });
-              callback();
             },
             error: (err) => {
               const msg = err?.status === 413
                 ? 'La imagen supera el límite permitido por el servidor (413).'
-                : `${successMsg}, pero ocurrió un error al subir el avatar.`;
+                : `${successMsg}, pero ocurrió un error al subir el avatar a S3.`;
               this.showAlert('error', msg);
               callback();
             },
           });
         } else if (this.isAvatarRemoved && this.modalMode === 'edit' && userId) {
-          this.usersService.deleteAvatar(userId, areaId || undefined).subscribe({
+          this.usersService.deleteAvatar(userId, targetArea).subscribe({
             next: () => {
               delete this.avatarUrls[userId];
+              if (this.authService.profile()?.id === userId) {
+                this.authService.updateAvatarUrl(null);
+              }
               callback();
             },
             error: () => callback(),
