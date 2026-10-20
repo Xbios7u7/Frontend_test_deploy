@@ -35,4 +35,14 @@ export default class TermsComponent {
       window.print();
     }
   }
+
+  scrollToSection(id: string, event?: Event): void {
+    if (event) {
+      event.preventDefault();
+    }
+    const element = document.getElementById(id);
+    if (element) {
+      element.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  }
 }

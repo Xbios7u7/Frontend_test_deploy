@@ -1,4 +1,4 @@
-<div class="terms-container fade-in">
+<div class="terms-container fade-in" style="height: 100vh; height: 100dvh; overflow-y: auto; overflow-x: hidden;">
   <!-- Header / Barra Superior -->
   <header class="terms-header glass-card">
     <div class="terms-header__left">
@@ -30,15 +30,15 @@
     <aside class="terms-toc glass-card">
       <h3 class="toc-title">Índice de Secciones</h3>
       <nav class="toc-nav">
-        <a href="#sec-1" class="toc-link">1. Objeto y Alcance</a>
-        <a href="#sec-2" class="toc-link">2. Identidad y Autenticación</a>
-        <a href="#sec-3" class="toc-link">3. Seguridad: JWT y Cookies</a>
-        <a href="#sec-4" class="toc-link">4. Matriz de Roles y Accesos</a>
-        <a href="#sec-5" class="toc-link">5. Almacenamiento en AWS S3</a>
-        <a href="#sec-6" class="toc-link">6. Auditoría y Trazabilidad</a>
-        <a href="#sec-7" class="toc-link">7. Privacidad y Datos</a>
-        <a href="#sec-8" class="toc-link">8. Responsabilidades y Sanciones</a>
-        <a href="#sec-9" class="toc-link">9. Contacto y Soporte</a>
+        <a href="#sec-1" (click)="scrollToSection('sec-1', $event)" class="toc-link">1. Objeto y Alcance</a>
+        <a href="#sec-2" (click)="scrollToSection('sec-2', $event)" class="toc-link">2. Identidad y Autenticación</a>
+        <a href="#sec-3" (click)="scrollToSection('sec-3', $event)" class="toc-link">3. Seguridad: JWT y Cookies</a>
+        <a href="#sec-4" (click)="scrollToSection('sec-4', $event)" class="toc-link">4. Matriz de Roles y Accesos</a>
+        <a href="#sec-5" (click)="scrollToSection('sec-5', $event)" class="toc-link">5. Almacenamiento en AWS S3</a>
+        <a href="#sec-6" (click)="scrollToSection('sec-6', $event)" class="toc-link">6. Auditoría y Trazabilidad</a>
+        <a href="#sec-7" (click)="scrollToSection('sec-7', $event)" class="toc-link">7. Privacidad y Datos</a>
+        <a href="#sec-8" (click)="scrollToSection('sec-8', $event)" class="toc-link">8. Responsabilidades y Sanciones</a>
+        <a href="#sec-9" (click)="scrollToSection('sec-9', $event)" class="toc-link">9. Contacto y Soporte</a>
       </nav>
 
       <div class="toc-badge-box">
