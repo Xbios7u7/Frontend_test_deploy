@@ -294,6 +294,118 @@ export default class UserFormComponent implements OnInit {
     this.router.navigate([this.isAreaScoped ? '/mi-area/users' : '/users']);
   }
 
+  /* ════════════ helpers contextualizados de rol y área ════════════ */
+
+  getSelectedArea(): Area | undefined {
+    const areaId = this.form.get('areaId')?.value;
+    if (!areaId) return undefined;
+    return this.areas.find((a) => a.id === areaId);
+  }
+
+  getSelectedRole(): Role | undefined {
+    const roleId = this.form.get('roleId')?.value;
+    if (!roleId) return undefined;
+    return this.roles.find((r) => r.id === roleId);
+  }
+
+  get contextualRoles(): Role[] {
+    if (this.isAreaScoped) {
+      return this.roles.filter((r) => !r.name.toLowerCase().includes('admin'));
+    }
+    return this.roles;
+  }
+
+  getRoleDisplayLabel(role: Role): string {
+    const selectedArea = this.getSelectedArea();
+    const nameLower = role.name.toLowerCase();
+
+    if (nameLower === 'administrador') {
+      return selectedArea
+        ? `👔 Administrador de Área — Responsable de ${selectedArea.name}`
+        : '👔 Administrador de Área (Requiere asignar un área)';
+    }
+    if (nameLower === 'superadministrador') {
+      return '🛡️ Superadministrador — Acceso Global Total a todos los módulos';
+    }
+    if (nameLower === 'usuario normal') {
+      return selectedArea
+        ? `👤 Operador / Usuario Normal — Asignado a ${selectedArea.name}`
+        : '👤 Operador / Usuario Normal';
+    }
+    if (selectedArea) {
+      return `📋 ${role.name} — En ${selectedArea.name}`;
+    }
+    return `📋 ${role.name}`;
+  }
+
+  onAreaChange(): void {
+    const areaId = this.form.get('areaId')?.value;
+    const currentRoleId = this.form.get('roleId')?.value;
+    const currentRole = this.roles.find((r) => r.id === currentRoleId);
+
+    if (areaId && currentRole?.name.toLowerCase() === 'superadministrador') {
+      const adminRole = this.roles.find((r) => r.name.toLowerCase() === 'administrador');
+      if (adminRole) {
+        this.form.patchValue({ roleId: adminRole.id });
+      }
+    }
+    if (!areaId && currentRole?.name.toLowerCase() === 'administrador') {
+      const superRole = this.roles.find((r) => r.name.toLowerCase() === 'superadministrador');
+      if (superRole) {
+        this.form.patchValue({ roleId: superRole.id });
+      }
+    }
+  }
+
+  get roleHelpBanner(): { title: string; text: string; icon: string; styleClass: string } | null {
+    const role = this.getSelectedRole();
+    if (!role) return null;
+    const roleLower = role.name.toLowerCase();
+    const area = this.getSelectedArea();
+
+    if (roleLower === 'administrador') {
+      if (area) {
+        return {
+          title: `Administrador de ${area.name}`,
+          text: `Este usuario tendrá privilegios para administrar recursos, usuarios y auditoría exclusivamente dentro de ${area.name}.`,
+          icon: 'verified_user',
+          styleClass: 'role-banner--admin',
+        };
+      }
+      return {
+        title: 'Administrador de Área (Sin área asignada)',
+        text: '¡Atención! Para que este usuario pueda ingresar y gestionar su departamento, debes seleccionar un área en el paso 1.',
+        icon: 'warning',
+        styleClass: 'role-banner--warning',
+      };
+    }
+
+    if (roleLower === 'superadministrador') {
+      return {
+        title: 'Super Administrador Global',
+        text: 'Este usuario tendrá control absoluto sobre todas las áreas, usuarios, roles, permisos y auditoría de todo el sistema.',
+        icon: 'security',
+        styleClass: 'role-banner--super',
+      };
+    }
+
+    if (roleLower === 'usuario normal') {
+      return {
+        title: `Operador / Usuario de ${area?.name || 'su área'}`,
+        text: `Podrá consultar los recursos del catálogo y solicitar recursos para su departamento (${area?.name || 'área asignada'}).`,
+        icon: 'person',
+        styleClass: 'role-banner--operator',
+      };
+    }
+
+    return {
+      title: `Rol: ${role.name}`,
+      text: role.description || 'Rol configurado en el sistema con permisos personalizados.',
+      icon: 'info',
+      styleClass: 'role-banner--info',
+    };
+  }
+
   /* ════════════ helpers ════════════ */
 
   showAlert(type: 'success' | 'error', message: string): void {

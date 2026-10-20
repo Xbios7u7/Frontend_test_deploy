@@ -114,15 +114,15 @@ export class RolesService {
   /* ─────────────────────── PERMISOS ─────────────────────── */
 
   /** GET /admin/roles/:id/permissions — permisos asignados al rol */
-  getPermissions(id: number): Observable<RoleWithPermissions> {
-    return this.http.get<RoleWithPermissions>(`${this.baseUrl}/${id}/permissions`);
+  getPermissions(id: number): Observable<any> {
+    return this.http.get<any>(`${this.baseUrl}/${id}/permissions`);
   }
 
   /**
    * PUT /admin/roles/:id/permissions
    * Reemplaza la asignación completa. [] elimina todos los permisos.
    */
-  setPermissions(id: number, permissionIds: number[]): Observable<RoleWithPermissions> {
-    return this.http.put<RoleWithPermissions>(`${this.baseUrl}/${id}/permissions`, { permissionIds });
+  setPermissions(id: number, permissionIds: number[]): Observable<any> {
+    return this.http.put<any>(`${this.baseUrl}/${id}/permissions`, { permissionIds });
   }
 }

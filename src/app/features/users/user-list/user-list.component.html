@@ -253,30 +253,55 @@
               <span *ngIf="isInvalid('email')" class="field__error">{{ getError('email') }}</span>
             </div>
 
-            <div class="field">
-              <label class="field__label" for="userRoleId">Rol *</label>
+            <!-- PASO 1: ASIGNACIÓN DE ÁREA (Primero, para definir el contexto departamental) -->
+            <div class="field field--full" *ngIf="!isAreaScoped">
+              <label class="field__label" for="userAreaId">
+                <span class="field-step-tag">Paso 1</span>
+                Área Departamental
+                <span class="field__hint">— Selecciona el departamento de pertenencia</span>
+              </label>
+              <select
+                id="userAreaId"
+                class="field__select"
+                formControlName="areaId"
+                (change)="onAreaChange()"
+              >
+                <option [ngValue]="null">🌐 Sin área asignada (Para Superadministrador Global)</option>
+                <option *ngFor="let a of areas" [ngValue]="a.id">🏢 {{ a.name }}</option>
+              </select>
+            </div>
+
+            <!-- PASO 2: ROL EN EL SISTEMA (Contextualizado al área seleccionada) -->
+            <div class="field field--full">
+              <label class="field__label" for="userRoleId">
+                <span class="field-step-tag">Paso 2</span>
+                Rol del Usuario *
+                <span class="field__hint" *ngIf="getSelectedArea()">— Adaptado a: {{ getSelectedArea()?.name }}</span>
+                <span class="field__hint" *ngIf="!getSelectedArea()">— Ámbito global</span>
+              </label>
               <select
                 id="userRoleId"
                 class="field__select"
                 [class.field__input--error]="isInvalid('roleId')"
                 formControlName="roleId"
               >
-                <option [ngValue]="null" disabled>Selecciona un rol</option>
-                <option *ngFor="let r of roles" [ngValue]="r.id">{{ r.name }}</option>
+                <option [ngValue]="null" disabled>Selecciona el rol adecuado...</option>
+                <option *ngFor="let r of contextualRoles" [ngValue]="r.id">
+                  {{ getRoleDisplayLabel(r) }}
+                </option>
               </select>
               <span *ngIf="isInvalid('roleId')" class="field__error">{{ getError('roleId') }}</span>
             </div>
 
-            <div class="field" *ngIf="!isAreaScoped">
-              <label class="field__label" for="userAreaId">Área</label>
-              <select
-                id="userAreaId"
-                class="field__select"
-                formControlName="areaId"
-              >
-                <option [ngValue]="null">Sin área asignada</option>
-                <option *ngFor="let a of areas" [ngValue]="a.id">{{ a.name }}</option>
-              </select>
+            <!-- TARJETA EXPLICATIVA DINÁMICA DE LA ASIGNACIÓN (INTUITIVA) -->
+            <div class="field field--full" *ngIf="roleHelpBanner">
+              <div class="role-help-card" [ngClass]="roleHelpBanner.styleClass">
+                <span class="material-icons role-help-card__icon">{{ roleHelpBanner.icon }}</span>
+                <div class="role-help-card__body">
+                  <strong>{{ roleHelpBanner.title }}</strong>
+                  <p>{{ roleHelpBanner.text }}</p>
+                </div>
+              </div>
             </div>
           </div>
 

@@ -10,6 +10,7 @@ export interface Permission {
   key: string;     // e.g. 'users.read'
   name: string;
   module: string;  // e.g. 'users'
+  description?: string | null;
   isActive: boolean;
   createdAt: string;
   updatedAt: string;
@@ -19,12 +20,14 @@ export interface CreatePermissionDto {
   key: string;
   name: string;
   module: string;
+  description?: string | null;
 }
 
 export interface UpdatePermissionDto {
   key?: string;
   name?: string;
   module?: string;
+  description?: string | null;
   isActive?: boolean;
 }
 

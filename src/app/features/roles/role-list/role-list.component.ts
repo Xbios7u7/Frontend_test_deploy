@@ -5,6 +5,7 @@ import { Router } from '@angular/router';
 import { Subject, debounceTime, distinctUntilChanged, takeUntil } from 'rxjs';
 
 import { RolesService, Role, CreateRoleDto, UpdateRoleDto } from '../services/roles.service';
+import { PermissionsService, Permission } from '../../permissions/services/permissions.service';
 import { StatusBadgeComponent } from '../../../shared/components/status-badge/status-badge.component';
 import { PageHeaderComponent } from '../../../shared/components/page-header/page-header.component';
 
@@ -17,6 +18,7 @@ import { PageHeaderComponent } from '../../../shared/components/page-header/page
 })
 export default class RoleListComponent implements OnInit, OnDestroy {
   private readonly fb = inject(FormBuilder);
+  private readonly permissionsService = inject(PermissionsService);
 
   roles: Role[] = [];
   isLoading = false;
@@ -30,6 +32,17 @@ export default class RoleListComponent implements OnInit, OnDestroy {
   selectedRole: Role | null = null;
   roleForm!: FormGroup;
   isSaving = false;
+
+  /* ─── gestión de role_permissions ─── */
+  allPermissions: Permission[] = [];
+  permissionsByRole: Record<number, Permission[]> = {};
+  isPermissionsModalOpen = false;
+  roleForPermissions: Role | null = null;
+  selectedPermissionIds = new Set<number>();
+  isSavingPermissions = false;
+  isLoadingPermissions = false;
+  permSearch = '';
+  permModuleFilter = '';
 
   page = 1;
   limit = 20;
@@ -45,10 +58,20 @@ export default class RoleListComponent implements OnInit, OnDestroy {
 
   ngOnInit(): void {
     this.buildForm();
+    this.loadAllPermissions();
     this.loadData();
     this.searchInput$
       .pipe(debounceTime(400), distinctUntilChanged(), takeUntil(this.destroy$))
       .subscribe((q) => { this.searchTerm = q; this.page = 1; this.loadData(); });
+  }
+
+  private loadAllPermissions(): void {
+    this.permissionsService.findAll({ limit: 100 }).subscribe({
+      next: (res) => {
+        this.allPermissions = res.data.filter((p) => p.isActive);
+      },
+      error: () => {},
+    });
   }
 
   private buildForm(): void {
@@ -146,8 +169,123 @@ export default class RoleListComponent implements OnInit, OnDestroy {
         this.total = res.total;
         this.totalPages = res.totalPages;
         this.isLoading = false;
+        // Cargar permisos asociados a cada rol para mostrar badges y conteos
+        this.roles.forEach((r) => this.fetchRolePermissions(r.id));
       },
       error: () => { this.showAlert('error', 'Error al cargar roles.'); this.isLoading = false; },
+    });
+  }
+
+  fetchRolePermissions(roleId: number): void {
+    this.rolesService.getPermissions(roleId).subscribe({
+      next: (perms: any) => {
+        this.permissionsByRole[roleId] = Array.isArray(perms) ? perms : (perms?.permissions || []);
+      },
+      error: () => {
+        this.permissionsByRole[roleId] = [];
+      },
+    });
+  }
+
+  getRolePermsCount(roleId: number): number {
+    return this.permissionsByRole[roleId] ? this.permissionsByRole[roleId].length : 0;
+  }
+
+  getRolePerms(roleId: number): Permission[] {
+    return this.permissionsByRole[roleId] || [];
+  }
+
+  /* ─── modal de gestión de role_permissions ─── */
+
+  openPermissionsModal(role: Role): void {
+    this.roleForPermissions = role;
+    this.selectedPermissionIds.clear();
+    this.isLoadingPermissions = true;
+    this.isPermissionsModalOpen = true;
+    this.permSearch = '';
+    this.permModuleFilter = '';
+
+    this.rolesService.getPermissions(role.id).subscribe({
+      next: (perms: any) => {
+        const list: Permission[] = Array.isArray(perms) ? perms : (perms?.permissions || []);
+        this.permissionsByRole[role.id] = list;
+        list.forEach((p) => this.selectedPermissionIds.add(p.id));
+        this.isLoadingPermissions = false;
+      },
+      error: () => {
+        this.isLoadingPermissions = false;
+        this.showAlert('error', 'No se pudieron cargar los permisos del rol.');
+      },
+    });
+  }
+
+  closePermissionsModal(): void {
+    this.isPermissionsModalOpen = false;
+    this.roleForPermissions = null;
+    this.selectedPermissionIds.clear();
+  }
+
+  onPermissionsBackdropClick(event: MouseEvent): void {
+    if ((event.target as HTMLElement).classList.contains('app-modal-overlay')) {
+      this.closePermissionsModal();
+    }
+  }
+
+  togglePermission(id: number): void {
+    if (this.selectedPermissionIds.has(id)) {
+      this.selectedPermissionIds.delete(id);
+    } else {
+      this.selectedPermissionIds.add(id);
+    }
+  }
+
+  isPermissionSelected(id: number): boolean {
+    return this.selectedPermissionIds.has(id);
+  }
+
+  selectAllFiltered(): void {
+    this.filteredPermissions.forEach((p) => this.selectedPermissionIds.add(p.id));
+  }
+
+  deselectAllFiltered(): void {
+    this.filteredPermissions.forEach((p) => this.selectedPermissionIds.delete(p.id));
+  }
+
+  saveRolePermissions(): void {
+    if (!this.roleForPermissions) return;
+    this.isSavingPermissions = true;
+    const ids = Array.from(this.selectedPermissionIds);
+    this.rolesService.setPermissions(this.roleForPermissions.id, ids).subscribe({
+      next: (updatedPerms: any) => {
+        const list = Array.isArray(updatedPerms) ? updatedPerms : (updatedPerms?.permissions || []);
+        this.permissionsByRole[this.roleForPermissions!.id] = list;
+        this.isSavingPermissions = false;
+        const count = ids.length;
+        const roleName = this.roleForPermissions?.name;
+        this.closePermissionsModal();
+        this.showAlert('success', `Permisos de "${roleName}" guardados exitosamente (${count} permisos vinculados en role_permissions).`);
+      },
+      error: (err) => {
+        this.isSavingPermissions = false;
+        this.showAlert('error', err.error?.message || 'Error al guardar permisos del rol.');
+      },
+    });
+  }
+
+  get availableModules(): string[] {
+    const mods = new Set(this.allPermissions.map((p) => p.module));
+    return Array.from(mods).sort();
+  }
+
+  get filteredPermissions(): Permission[] {
+    return this.allPermissions.filter((p) => {
+      const term = this.permSearch.toLowerCase().trim();
+      const matchesSearch = !term ||
+        p.name.toLowerCase().includes(term) ||
+        p.key.toLowerCase().includes(term) ||
+        p.module.toLowerCase().includes(term);
+      const matchesModule = !this.permModuleFilter || p.module === this.permModuleFilter;
+      return matchesSearch && matchesModule;
     });
   }
 
