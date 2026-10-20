@@ -5,6 +5,7 @@ import { Router } from '@angular/router';
 import { Subject, debounceTime, distinctUntilChanged, takeUntil } from 'rxjs';
 
 import { PermissionsService, Permission, CreatePermissionDto, UpdatePermissionDto } from '../services/permissions.service';
+import { AreasService, Area } from '../../areas/services/areas.service';
 import { StatusBadgeComponent } from '../../../shared/components/status-badge/status-badge.component';
 import { PageHeaderComponent } from '../../../shared/components/page-header/page-header.component';
 
@@ -17,8 +18,10 @@ import { PageHeaderComponent } from '../../../shared/components/page-header/page
 })
 export default class PermissionListComponent implements OnInit, OnDestroy {
   private readonly fb = inject(FormBuilder);
+  private readonly areasService = inject(AreasService);
 
   permissions: Permission[] = [];
+  areas: Area[] = [];
   isLoading = false;
   isToggling: Record<number, boolean> = {};
   isDeleting: Record<number, boolean> = {};
@@ -47,9 +50,19 @@ export default class PermissionListComponent implements OnInit, OnDestroy {
   ngOnInit(): void {
     this.buildForm();
     this.loadData();
+    this.loadAreas();
     this.searchInput$
       .pipe(debounceTime(400), distinctUntilChanged(), takeUntil(this.destroy$))
       .subscribe((q) => { this.searchTerm = q; this.page = 1; this.loadData(); });
+  }
+
+  private loadAreas(): void {
+    this.areasService.findAll({ limit: 100 }).subscribe({
+      next: (res) => {
+        this.areas = res.data.filter((a) => a.isActive);
+      },
+      error: () => {},
+    });
   }
 
   private buildForm(): void {

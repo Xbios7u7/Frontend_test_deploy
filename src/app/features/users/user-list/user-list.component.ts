@@ -7,6 +7,7 @@ import { Subject, debounceTime, distinctUntilChanged, takeUntil } from 'rxjs';
 import { UsersService, User, ListUsersParams, CreateUserDto, UpdateUserDto } from '../services/users.service';
 import { RolesService, Role } from '../../roles/services/roles.service';
 import { AreasService, Area } from '../../areas/services/areas.service';
+import { PermissionsService } from '../../permissions/services/permissions.service';
 import { StatusBadgeComponent } from '../../../shared/components/status-badge/status-badge.component';
 import { PageHeaderComponent } from '../../../shared/components/page-header/page-header.component';
 import { AuthService } from '../../../core/auth';
@@ -25,6 +26,7 @@ export default class UserListComponent implements OnInit, OnDestroy {
   private readonly fb = inject(FormBuilder);
   private readonly rolesService = inject(RolesService);
   private readonly areasService = inject(AreasService);
+  private readonly permissionsService = inject(PermissionsService);
 
   /* ─── estado ─── */
   users: User[] = [];
@@ -412,6 +414,7 @@ export default class UserListComponent implements OnInit, OnDestroy {
 
       update$.subscribe({
         next: () => {
+          this.checkAndSyncAreaAdminPermission(Number(value.roleId), areaId);
           this.isSaving = false;
           this.closeModal();
           this.showAlert('success', 'Usuario actualizado correctamente.');
@@ -437,6 +440,7 @@ export default class UserListComponent implements OnInit, OnDestroy {
 
       create$.subscribe({
         next: () => {
+          this.checkAndSyncAreaAdminPermission(Number(value.roleId), areaId);
           this.isSaving = false;
           this.closeModal();
           this.showAlert('success', 'Usuario creado correctamente.');
@@ -448,6 +452,62 @@ export default class UserListComponent implements OnInit, OnDestroy {
         },
       });
     }
+  }
+
+  /**
+   * Si el usuario fue asignado como 'administrador' de un área, asegura
+   * que exista el permiso de esa área vinculado a su rol en role_permissions.
+   */
+  private checkAndSyncAreaAdminPermission(roleId?: number | null, areaId?: string | null): void {
+    if (!roleId || !areaId) return;
+    const role = this.roles.find((r) => r.id === roleId);
+    if (!role || role.name.toLowerCase() !== 'administrador') return;
+    const area = this.areas.find((a) => a.id === areaId);
+    if (!area) return;
+
+    const areaName = area.name;
+    const slug = areaName
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-z0-9]+/g, '_')
+      .replace(/^_+|_+$/g, '');
+
+    this.permissionsService.findAll({ limit: 100 }).subscribe({
+      next: (permRes) => {
+        const existing = permRes.data.find((p) => p.module === areaName);
+        if (existing) {
+          this.linkPermissionToRole(role.id, existing.id);
+        } else {
+          this.permissionsService.create({
+            key: `${slug}.manage`,
+            name: `Administración ${areaName}`,
+            module: areaName,
+            description: `Permiso administrativo para gestionar el área ${areaName}`,
+          }).subscribe({
+            next: (created) => this.linkPermissionToRole(role.id, created.id),
+            error: () => {},
+          });
+        }
+      },
+      error: () => {},
+    });
+  }
+
+  private linkPermissionToRole(roleId: number, permissionId: number): void {
+    this.rolesService.getPermissions(roleId).subscribe({
+      next: (currentPerms: any) => {
+        const list: { id: number }[] = Array.isArray(currentPerms)
+          ? currentPerms
+          : currentPerms?.permissions || [];
+        const ids = new Set(list.map((p) => p.id));
+        if (!ids.has(permissionId)) {
+          ids.add(permissionId);
+          this.rolesService.setPermissions(roleId, Array.from(ids)).subscribe({ error: () => {} });
+        }
+      },
+      error: () => {},
+    });
   }
 
   getRoleName(roleId?: number | null): string {

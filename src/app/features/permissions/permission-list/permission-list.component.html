@@ -157,15 +157,27 @@
             </div>
 
             <div class="field field--full">
-              <label class="field__label" for="permModule">Módulo *</label>
+              <label class="field__label" for="permModule">
+                Módulo *
+                <span class="field__hint">(Usa el módulo del sistema o el nombre exacto del área)</span>
+              </label>
               <input
                 id="permModule"
                 class="field__input"
                 [class.field__input--error]="isInvalid('module')"
                 formControlName="module"
-                placeholder="Ej: users"
+                placeholder="Ej: users o Recursos Humanos"
+                list="moduleList"
                 type="text"
               />
+              <datalist id="moduleList">
+                <option value="users">users (Usuarios)</option>
+                <option value="roles">roles (Roles)</option>
+                <option value="areas">areas (Áreas)</option>
+                <option value="resources">resources (Recursos)</option>
+                <option value="audit">audit (Auditoría)</option>
+                <option *ngFor="let area of areas" [value]="area.name">{{ area.name }} (Área Departamental)</option>
+              </datalist>
               <span *ngIf="isInvalid('module')" class="field__error">{{ getError('module') }}</span>
             </div>
           </div>

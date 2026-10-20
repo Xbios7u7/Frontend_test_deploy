@@ -5,6 +5,8 @@ import { Router } from '@angular/router';
 import { Subject, debounceTime, distinctUntilChanged, takeUntil } from 'rxjs';
 
 import { AreasService, Area, CreateAreaDto, UpdateAreaDto } from '../services/areas.service';
+import { PermissionsService } from '../../permissions/services/permissions.service';
+import { RolesService } from '../../roles/services/roles.service';
 import { StatusBadgeComponent } from '../../../shared/components/status-badge/status-badge.component';
 import { PageHeaderComponent } from '../../../shared/components/page-header/page-header.component';
 
@@ -17,6 +19,8 @@ import { PageHeaderComponent } from '../../../shared/components/page-header/page
 })
 export default class AreaListComponent implements OnInit, OnDestroy {
   private readonly fb = inject(FormBuilder);
+  private readonly permissionsService = inject(PermissionsService);
+  private readonly rolesService = inject(RolesService);
 
   areas: Area[] = [];
   isLoading = false;
@@ -101,6 +105,7 @@ export default class AreaListComponent implements OnInit, OnDestroy {
     }
     this.isSaving = true;
     const { name, description } = this.areaForm.getRawValue();
+    const previousName = this.selectedArea?.name;
 
     const request$ = this.modalMode === 'edit' && this.selectedArea
       ? this.areasService.update(this.selectedArea.id, { name, description: description || null } as UpdateAreaDto)
@@ -108,6 +113,8 @@ export default class AreaListComponent implements OnInit, OnDestroy {
 
     request$.subscribe({
       next: () => {
+        // Sincronizar automáticamente el permiso de área con el rol administrador
+        this.syncAreaPermission(name, this.modalMode === 'edit' ? previousName : undefined);
         this.isSaving = false;
         this.closeModal();
         this.showAlert('success', `Área ${this.modalMode === 'edit' ? 'actualizada' : 'creada'} correctamente.`);
@@ -117,6 +124,76 @@ export default class AreaListComponent implements OnInit, OnDestroy {
         this.isSaving = false;
         this.showAlert('error', err.error?.message || 'Error al guardar el área.');
       },
+    });
+  }
+
+  /**
+   * Garantiza que en la BD exista un permiso con module = area.name y esté
+   * vinculado al rol 'administrador' (role_id 3), tal como exige AREA-ADMIN.md.
+   */
+  private syncAreaPermission(areaName: string, previousAreaName?: string): void {
+    const slug = areaName
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-z0-9]+/g, '_')
+      .replace(/^_+|_+$/g, '');
+
+    this.permissionsService.findAll({ limit: 100 }).subscribe({
+      next: (permRes) => {
+        const existing = permRes.data.find(
+          (p) => p.module === areaName || (previousAreaName && p.module === previousAreaName)
+        );
+
+        if (existing) {
+          if (existing.module !== areaName) {
+            this.permissionsService.update(existing.id, {
+              module: areaName,
+              name: `Administración ${areaName}`,
+            }).subscribe({ error: () => {} });
+          }
+          this.linkPermissionToAdminRole(existing.id);
+        } else {
+          this.permissionsService.create({
+            key: `${slug}.manage`,
+            name: `Administración ${areaName}`,
+            module: areaName,
+            description: `Permiso administrativo para gestionar el área ${areaName}`,
+          }).subscribe({
+            next: (createdPerm) => {
+              this.linkPermissionToAdminRole(createdPerm.id);
+            },
+            error: () => {},
+          });
+        }
+      },
+      error: () => {},
+    });
+  }
+
+  private linkPermissionToAdminRole(permissionId: number): void {
+    this.rolesService.findAll({ limit: 50 }).subscribe({
+      next: (rolesRes) => {
+        const adminRole = rolesRes.data.find(
+          (r) => r.name.toLowerCase() === 'administrador'
+        );
+        if (!adminRole) return;
+
+        this.rolesService.getPermissions(adminRole.id).subscribe({
+          next: (currentPerms: any) => {
+            const list: { id: number }[] = Array.isArray(currentPerms)
+              ? currentPerms
+              : currentPerms?.permissions || [];
+            const ids = new Set(list.map((p) => p.id));
+            if (!ids.has(permissionId)) {
+              ids.add(permissionId);
+              this.rolesService.setPermissions(adminRole.id, Array.from(ids)).subscribe({ error: () => {} });
+            }
+          },
+          error: () => {},
+        });
+      },
+      error: () => {},
     });
   }
 
