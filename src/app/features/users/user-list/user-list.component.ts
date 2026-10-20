@@ -45,6 +45,11 @@ export default class UserListComponent implements OnInit, OnDestroy {
   areas: Area[] = [];
   isSaving = false;
 
+  /* ─── avatar en modal ─── */
+  selectedAvatarFile: File | null = null;
+  avatarPreviewUrl: string | null = null;
+  isAvatarRemoved = false;
+
   /* ─── paginación ─── */
   page = 1;
   limit = 20;
@@ -231,9 +236,41 @@ export default class UserListComponent implements OnInit, OnDestroy {
     });
   }
 
+  onAvatarFileSelected(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    if (!input.files || input.files.length === 0) return;
+    const file = input.files[0];
+
+    const allowed = ['image/jpeg', 'image/png', 'image/webp'];
+    if (!allowed.includes(file.type)) {
+      this.showAlert('error', 'Formato no admitido. Selecciona una imagen JPEG, PNG o WebP.');
+      input.value = '';
+      return;
+    }
+
+    if (file.size > 5 * 1024 * 1024) {
+      this.showAlert('error', 'La imagen no debe superar los 5 MiB.');
+      input.value = '';
+      return;
+    }
+
+    this.selectedAvatarFile = file;
+    this.avatarPreviewUrl = URL.createObjectURL(file);
+    this.isAvatarRemoved = false;
+  }
+
+  removeAvatar(): void {
+    this.selectedAvatarFile = null;
+    this.avatarPreviewUrl = null;
+    this.isAvatarRemoved = true;
+  }
+
   openCreateModal(): void {
     this.modalMode = 'create';
     this.selectedUser = null;
+    this.selectedAvatarFile = null;
+    this.avatarPreviewUrl = null;
+    this.isAvatarRemoved = false;
     const defaultAreaId = this.isAreaScoped ? this.authService.userAreaId() : null;
     this.userForm.reset({
       name: '',
@@ -247,6 +284,24 @@ export default class UserListComponent implements OnInit, OnDestroy {
   openEditModal(user: User): void {
     this.modalMode = 'edit';
     this.selectedUser = user;
+    this.selectedAvatarFile = null;
+    this.isAvatarRemoved = false;
+    this.avatarPreviewUrl = this.avatarUrls[user.id] || user.avatarUrl || null;
+    if (!this.avatarPreviewUrl && (user.avatarS3Key || (user as any).avatar_s3_key)) {
+      const areaId = this.isAreaScoped ? this.authService.userAreaId() ?? undefined : undefined;
+      this.usersService.getAvatar(user.id, areaId).subscribe({
+        next: (res) => {
+          if (res?.url) {
+            this.avatarUrls[user.id] = res.url;
+            if (this.selectedUser?.id === user.id && !this.selectedAvatarFile && !this.isAvatarRemoved) {
+              this.avatarPreviewUrl = res.url;
+            }
+          }
+        },
+        error: () => {},
+      });
+    }
+
     this.userForm.patchValue({
       name: user.name,
       email: user.email,
@@ -264,12 +319,30 @@ export default class UserListComponent implements OnInit, OnDestroy {
   openViewModal(user: User): void {
     this.modalMode = 'view';
     this.selectedUser = user;
+    this.avatarPreviewUrl = this.avatarUrls[user.id] || user.avatarUrl || null;
+    if (!this.avatarPreviewUrl && (user.avatarS3Key || (user as any).avatar_s3_key)) {
+      const areaId = this.isAreaScoped ? this.authService.userAreaId() ?? undefined : undefined;
+      this.usersService.getAvatar(user.id, areaId).subscribe({
+        next: (res) => {
+          if (res?.url) {
+            this.avatarUrls[user.id] = res.url;
+            if (this.selectedUser?.id === user.id) {
+              this.avatarPreviewUrl = res.url;
+            }
+          }
+        },
+        error: () => {},
+      });
+    }
     this.isModalOpen = true;
   }
 
   closeModal(): void {
     this.isModalOpen = false;
     this.selectedUser = null;
+    this.selectedAvatarFile = null;
+    this.avatarPreviewUrl = null;
+    this.isAvatarRemoved = false;
   }
 
   getSelectedArea(): Area | undefined {
@@ -400,6 +473,47 @@ export default class UserListComponent implements OnInit, OnDestroy {
     const value = this.userForm.getRawValue();
     const areaId = this.isAreaScoped ? this.authService.userAreaId() : value.areaId;
 
+    const finishSave = (userId: string, successMsg: string) => {
+      const handleAvatar = (callback: () => void) => {
+        if (this.selectedAvatarFile && userId) {
+          const upload$ = this.isAreaScoped && areaId
+            ? this.usersService.uploadAvatarByArea(areaId, userId, this.selectedAvatarFile)
+            : this.usersService.uploadAvatar(userId, this.selectedAvatarFile);
+
+          upload$.subscribe({
+            next: () => {
+              if (this.avatarPreviewUrl) {
+                this.avatarUrls[userId] = this.avatarPreviewUrl;
+              }
+              callback();
+            },
+            error: () => {
+              this.showAlert('error', `${successMsg}, pero ocurrió un error al subir el avatar.`);
+              callback();
+            },
+          });
+        } else if (this.isAvatarRemoved && this.modalMode === 'edit' && userId) {
+          this.usersService.deleteAvatar(userId, areaId || undefined).subscribe({
+            next: () => {
+              delete this.avatarUrls[userId];
+              callback();
+            },
+            error: () => callback(),
+          });
+        } else {
+          callback();
+        }
+      };
+
+      handleAvatar(() => {
+        this.checkAndSyncAreaAdminPermission(Number(value.roleId), areaId);
+        this.isSaving = false;
+        this.closeModal();
+        this.showAlert('success', successMsg);
+        this.loadData();
+      });
+    };
+
     if (this.modalMode === 'edit' && this.selectedUser) {
       const dto: UpdateUserDto = {
         name: value.name,
@@ -414,11 +528,7 @@ export default class UserListComponent implements OnInit, OnDestroy {
 
       update$.subscribe({
         next: () => {
-          this.checkAndSyncAreaAdminPermission(Number(value.roleId), areaId);
-          this.isSaving = false;
-          this.closeModal();
-          this.showAlert('success', 'Usuario actualizado correctamente.');
-          this.loadData();
+          finishSave(this.selectedUser!.id, 'Usuario actualizado correctamente.');
         },
         error: (err) => {
           this.isSaving = false;
@@ -439,12 +549,9 @@ export default class UserListComponent implements OnInit, OnDestroy {
         : this.usersService.create(dto);
 
       create$.subscribe({
-        next: () => {
-          this.checkAndSyncAreaAdminPermission(Number(value.roleId), areaId);
-          this.isSaving = false;
-          this.closeModal();
-          this.showAlert('success', 'Usuario creado correctamente.');
-          this.loadData();
+        next: (createdUser) => {
+          const newUserId = createdUser?.id || '';
+          finishSave(newUserId, 'Usuario creado correctamente.');
         },
         error: (err) => {
           this.isSaving = false;

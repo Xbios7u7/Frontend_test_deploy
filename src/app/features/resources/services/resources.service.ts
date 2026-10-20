@@ -2,6 +2,7 @@ import { Injectable, inject } from '@angular/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Observable, map } from 'rxjs';
 import { environment } from '../../../../environments/environment';
+import { AuthService } from '../../../core/auth/auth.service';
 
 /* ═══════════════════════════════ INTERFACES ════════════════════════════════ */
 
@@ -73,6 +74,7 @@ export interface ListResourcesParams {
 @Injectable({ providedIn: 'root' })
 export class ResourcesService {
   private readonly http = inject(HttpClient);
+  private readonly authService = inject(AuthService);
 
   /** Base del microservicio de recursos (puerto 3003) */
   private readonly baseUrl = `${environment.apis.resources}/admin/resources`;
@@ -201,32 +203,42 @@ export class ResourcesService {
 
   /* ─────────────────────── UPLOAD DE ARCHIVOS (IMAGES.md) ─────────────────────── */
 
+  private resolveFileEndpoint(id: string, area?: string): string {
+    if (!area) {
+      return `${environment.apis.resources}/admin/resources/${id}/file`;
+    }
+    const isAreaAdmin = this.authService.isAreaAdmin();
+    const prefix = isAreaAdmin ? 'area-admin' : 'area-user';
+    return `${environment.apis.resources}/${prefix}/areas/${encodeURIComponent(area)}/resources/${id}/file`;
+  }
+
+  private resolveImageEndpoint(id: string, area?: string): string {
+    if (!area) {
+      return `${environment.apis.resources}/admin/resources/${id}/image`;
+    }
+    const isAreaAdmin = this.authService.isAreaAdmin();
+    const prefix = isAreaAdmin ? 'area-admin' : 'area-user';
+    return `${environment.apis.resources}/${prefix}/areas/${encodeURIComponent(area)}/resources/${id}/image`;
+  }
+
   /**
-   * PUT /resources/:id/file — sube o reemplaza el archivo principal del recurso.
-   * Multipart/form-data con el campo 'file'.
-   * Disponible para cualquier usuario autenticado de la misma área y superadmin.
+   * PUT /admin/resources/:id/file o /area-admin/areas/:area/resources/:id/file
+   * Sube o reemplaza el archivo principal del recurso.
    */
   uploadFile(id: string, file: File, area?: string): Observable<any> {
     const formData = new FormData();
     formData.append('file', file, file.name);
-    const endpoint = area
-      ? `${environment.apis.resources}/area-user/areas/${encodeURIComponent(area)}/resources/${id}/file`
-      : `${environment.apis.resources}/resources/${id}/file`;
-    return this.http.put<any>(endpoint, formData);
+    return this.http.put<any>(this.resolveFileEndpoint(id, area), formData);
   }
 
   /**
-   * PUT /resources/:id/image — sube o reemplaza la foto/portada del recurso.
-   * Multipart/form-data con el campo 'file' (IMAGES.md).
-   * Disponible para cualquier usuario autenticado de la misma área y superadmin.
+   * PUT /admin/resources/:id/image o /area-admin/areas/:area/resources/:id/image
+   * Sube o reemplaza la foto/portada del recurso.
    */
   uploadImage(id: string, file: File, area?: string): Observable<any> {
     const formData = new FormData();
     formData.append('file', file, file.name);
-    const endpoint = area
-      ? `${environment.apis.resources}/area-user/areas/${encodeURIComponent(area)}/resources/${id}/image`
-      : `${environment.apis.resources}/resources/${id}/image`;
-    return this.http.put<any>(endpoint, formData);
+    return this.http.put<any>(this.resolveImageEndpoint(id, area), formData);
   }
 
   /** Alias para uploadImage compatible con vistas anteriores */
@@ -237,28 +249,25 @@ export class ResourcesService {
   /**
    * PUT /resources/:id/url — asocia una URL al recurso.
    */
-  updateUrl(id: string, url: string): Observable<Resource> {
-    return this.http.put<Resource>(`${environment.apis.resources}/resources/${id}/url`, { url });
+  updateUrl(id: string, url: string, area?: string): Observable<Resource> {
+    const endpoint = area
+      ? `${environment.apis.resources}/${this.authService.isAreaAdmin() ? 'area-admin' : 'area-user'}/areas/${encodeURIComponent(area)}/resources/${id}/url`
+      : `${environment.apis.resources}/admin/resources/${id}/url`;
+    return this.http.put<Resource>(endpoint, { url });
   }
 
   /**
-   * DELETE /resources/:id/file — elimina el archivo principal o enlace.
+   * DELETE — elimina el archivo principal.
    */
   deleteFile(id: string, area?: string): Observable<void> {
-    const endpoint = area
-      ? `${environment.apis.resources}/area-user/areas/${encodeURIComponent(area)}/resources/${id}/file`
-      : `${environment.apis.resources}/resources/${id}/file`;
-    return this.http.delete<void>(endpoint);
+    return this.http.delete<void>(this.resolveFileEndpoint(id, area));
   }
 
   /**
-   * DELETE /resources/:id/image — elimina la portada del recurso.
+   * DELETE — elimina la portada del recurso.
    */
   deleteImage(id: string, area?: string): Observable<void> {
-    const endpoint = area
-      ? `${environment.apis.resources}/area-user/areas/${encodeURIComponent(area)}/resources/${id}/image`
-      : `${environment.apis.resources}/resources/${id}/image`;
-    return this.http.delete<void>(endpoint);
+    return this.http.delete<void>(this.resolveImageEndpoint(id, area));
   }
 
   private normalizeMediaUrl(url?: string): string | undefined {
@@ -267,13 +276,10 @@ export class ResourcesService {
   }
 
   /**
-   * GET /resources/:id/file — consulta contenido del archivo o enlace.
+   * GET — consulta contenido del archivo o enlace firmado.
    */
   getFile(id: string, area?: string): Observable<{ file?: any; downloadUrl?: string; url?: string; expiresIn?: number }> {
-    const endpoint = area
-      ? `${environment.apis.resources}/area-user/areas/${encodeURIComponent(area)}/resources/${id}/file`
-      : `${environment.apis.resources}/resources/${id}/file`;
-    return this.http.get<any>(endpoint).pipe(
+    return this.http.get<any>(this.resolveFileEndpoint(id, area)).pipe(
       map((res) => {
         if (res?.downloadUrl) {
           res.downloadUrl = this.normalizeMediaUrl(res.downloadUrl);
@@ -284,13 +290,10 @@ export class ResourcesService {
   }
 
   /**
-   * GET /resources/:id/image — consulta metadatos y URL firmada de la portada.
+   * GET — consulta metadatos y URL firmada de la portada.
    */
   getImage(id: string, area?: string): Observable<{ url: string; expiresIn: number; [key: string]: any }> {
-    const endpoint = area
-      ? `${environment.apis.resources}/area-user/areas/${encodeURIComponent(area)}/resources/${id}/image`
-      : `${environment.apis.resources}/resources/${id}/image`;
-    return this.http.get<any>(endpoint).pipe(
+    return this.http.get<any>(this.resolveImageEndpoint(id, area)).pipe(
       map((res) => {
         if (res?.url) {
           res.url = this.normalizeMediaUrl(res.url);

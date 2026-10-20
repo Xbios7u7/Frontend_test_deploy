@@ -42,10 +42,31 @@ export default class ResourceUploadComponent implements OnInit {
 
   ngOnInit(): void {
     const url = this.router.url;
-    if (url.includes('/mi-area')) this.isAreaScoped = true;
-    else if (url.includes('/mis-recursos')) this.isUserScoped = true;
+    if (url.includes('/mi-area')) {
+      this.isAreaScoped = true;
+    } else if (url.includes('/mis-recursos')) {
+      this.isUserScoped = true;
+    } else if (this.authService.isAreaAdmin() && !this.authService.isSuperAdmin()) {
+      const id = this.route.snapshot.paramMap.get('id');
+      if (id) {
+        this.router.navigate(['/mi-area/resources', id, 'upload'], { replaceUrl: true });
+        return;
+      }
+      this.isAreaScoped = true;
+    } else if (this.authService.isAreaUser() && !this.authService.isSuperAdmin()) {
+      const id = this.route.snapshot.paramMap.get('id');
+      if (id) {
+        this.router.navigate(['/mis-recursos', id, 'upload'], { replaceUrl: true });
+        return;
+      }
+      this.isUserScoped = true;
+    }
 
     this.resourceId = this.route.snapshot.paramMap.get('id') ?? '';
+    if (!this.resourceId) {
+      this.showAlert('error', 'ID de recurso no especificado.');
+      return;
+    }
     this.loadResource(true);
   }
 
@@ -70,7 +91,9 @@ export default class ResourceUploadComponent implements OnInit {
         this.isLoading = false;
 
         // Cargar downloadUrl si existe archivo o link
-        if (r.originalFileName || r.s3Key || r.url) {
+        if (r.url && !r.s3Key && !r.originalFileName) {
+          this.fileDownloadUrl = r.url;
+        } else if (r.originalFileName || r.s3Key) {
           this.resourcesService.getFile(this.resourceId, areaId).subscribe({
             next: (fileRes) => {
               this.fileDownloadUrl = fileRes.downloadUrl ?? fileRes.url ?? null;
@@ -84,7 +107,8 @@ export default class ResourceUploadComponent implements OnInit {
         }
 
         // Cargar portada si existe
-        if ((r as any).imageS3Key || (r as any).image_s3_key || r.coverImageUrl || (r.type === 'IMAGE' && r.s3Key)) {
+        const hasCoverImage = !!((r as any).imageS3Key || (r as any).image_s3_key || (r.type === 'IMAGE' && r.s3Key));
+        if (hasCoverImage) {
           this.resourcesService.getImage(this.resourceId, areaId).subscribe({
             next: (imgRes) => {
               this.coverPreviewUrl = imgRes.url;
@@ -94,11 +118,16 @@ export default class ResourceUploadComponent implements OnInit {
             },
           });
         } else {
-          this.coverPreviewUrl = null;
+          this.coverPreviewUrl = r.coverImageUrl || null;
         }
       },
-      error: () => {
-        this.showAlert('error', 'No se pudo cargar el recurso.');
+      error: (err) => {
+        const msg = err?.status === 403
+          ? 'No tienes permisos para gestionar este recurso.'
+          : err?.status === 404
+          ? 'El recurso no existe o fue eliminado.'
+          : 'No se pudo cargar el recurso.';
+        this.showAlert('error', msg);
         this.isLoading = false;
       },
     });

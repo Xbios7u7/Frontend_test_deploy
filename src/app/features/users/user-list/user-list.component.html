@@ -184,6 +184,19 @@
       <div class="app-modal-body">
         <!-- MODO DETALLE / VIEW -->
         <div *ngIf="modalMode === 'view' && selectedUser" class="app-detail-grid">
+          <div class="user-detail-header app-detail-item--full">
+            <div class="user-detail-avatar-wrap">
+              <img *ngIf="avatarPreviewUrl" [src]="avatarPreviewUrl" [alt]="selectedUser.name" class="user-detail-avatar-img" />
+              <div *ngIf="!avatarPreviewUrl" class="user-detail-avatar-placeholder">
+                {{ selectedUser.name.charAt(0).toUpperCase() }}
+              </div>
+            </div>
+            <div class="user-detail-info">
+              <h3 class="user-detail-name">{{ selectedUser.name }}</h3>
+              <p class="user-detail-email">{{ selectedUser.email }}</p>
+            </div>
+          </div>
+
           <div class="app-detail-item app-detail-item--full">
             <span class="app-detail-label">Nombre Completo</span>
             <span class="app-detail-value">{{ selectedUser.name }}</span>
@@ -226,6 +239,41 @@
 
         <!-- MODO FORMULARIO / CREATE & EDIT -->
         <form *ngIf="modalMode !== 'view'" [formGroup]="userForm" (ngSubmit)="saveUserModal()" novalidate>
+          <!-- Sección de Avatar -->
+          <div class="avatar-uploader">
+            <div class="avatar-uploader__preview">
+              <img *ngIf="avatarPreviewUrl" [src]="avatarPreviewUrl" alt="Avatar preview" class="avatar-uploader__img" />
+              <div *ngIf="!avatarPreviewUrl" class="avatar-uploader__placeholder">
+                <span class="material-icons">person</span>
+              </div>
+            </div>
+            <div class="avatar-uploader__info">
+              <h4 class="avatar-uploader__title">Foto de Perfil</h4>
+              <p class="avatar-uploader__hint">Formatos: JPEG, PNG o WebP. Máximo 5 MB.</p>
+              <div class="avatar-uploader__actions">
+                <label class="app-btn app-btn--secondary app-btn--sm avatar-uploader__btn">
+                  <span class="material-icons" style="font-size: 16px;">cloud_upload</span>
+                  {{ avatarPreviewUrl ? 'Cambiar foto' : 'Subir foto' }}
+                  <input
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    (change)="onAvatarFileSelected($event)"
+                    class="avatar-uploader__input"
+                  />
+                </label>
+                <button
+                  *ngIf="avatarPreviewUrl"
+                  type="button"
+                  class="app-btn app-btn--danger-outline app-btn--sm"
+                  (click)="removeAvatar()"
+                >
+                  <span class="material-icons" style="font-size: 16px;">delete</span>
+                  Quitar
+                </button>
+              </div>
+            </div>
+          </div>
+
           <div class="form-grid">
             <div class="field field--full">
               <label class="field__label" for="userName">Nombre Completo *</label>
