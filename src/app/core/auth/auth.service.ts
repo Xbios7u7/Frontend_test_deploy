@@ -5,6 +5,7 @@ import { Observable, tap } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { CookieService } from '../services/cookie.service';
 import { decodeJwt, isTokenExpired, JwtPayload } from './jwt.util';
+import { resolveAreaName } from '../utils/area-map.util';
 
 /* ═══════════════════════ INTERFACES ═══════════════════════════ */
 
@@ -86,9 +87,30 @@ export class AuthService {
       });
     }
 
+    const storedProfile = validToken ? this.loadFromStorage<UserProfile>('auth_profile') : null;
+    let enrichedProfile = storedProfile;
+    if (storedProfile) {
+      const areaId = storedProfile.areaId || (storedProfile.area && typeof storedProfile.area === 'object' ? storedProfile.area.id : null);
+      if (areaId && (!storedProfile.area || !storedProfile.area.name)) {
+        const areaName = resolveAreaName(areaId);
+        if (areaName) {
+          enrichedProfile = {
+            ...storedProfile,
+            areaId,
+            area: { id: areaId, name: areaName },
+          };
+          try {
+            localStorage.setItem('auth_profile', JSON.stringify(enrichedProfile));
+          } catch {
+            // Ignore storage quota
+          }
+        }
+      }
+    }
+
     return {
       user: validToken ? this.loadFromStorage<GoogleUser>('auth_user') : null,
-      profile: validToken ? this.loadFromStorage<UserProfile>('auth_profile') : null,
+      profile: enrichedProfile,
       token: validToken,
     };
   }
@@ -169,6 +191,19 @@ export class AuthService {
     return null;
   });
 
+  /** Nombre del área asignada (solo para usuarios desde area_admin hacia abajo) */
+  readonly userAreaName = computed(() => {
+    if (this.isSuperAdmin()) return null;
+    const p = this._authState().profile;
+    if (!p) return null;
+    if (p.area?.name) return p.area.name;
+    const areaId = this.userAreaId();
+    if (areaId) {
+      return resolveAreaName(areaId);
+    }
+    return null;
+  });
+
   /* ─────────────────────────── LOGIN ─────────────────────────── */
 
   /**
@@ -228,9 +263,16 @@ export class AuthService {
   loadProfile(): Observable<UserProfile> {
     return this.http.get<UserProfile>(`${this.authBaseUrl}/auth/me`).pipe(
       tap((profile) => {
+        const areaId = profile.areaId || (profile.area && typeof profile.area === 'object' ? profile.area.id : null);
+        const resolvedName = profile.area?.name || resolveAreaName(areaId);
+        const enrichedProfile: UserProfile = {
+          ...profile,
+          areaId: areaId ?? null,
+          area: areaId && resolvedName ? { id: areaId, name: resolvedName } : (profile.area ?? null),
+        };
         this._authState.update((s) => ({
           ...s,
-          profile,
+          profile: enrichedProfile,
           user: s.user ?? {
             googleSub: '',
             email: profile.email,
@@ -239,7 +281,7 @@ export class AuthService {
             emailVerified: true,
           },
         }));
-        localStorage.setItem('auth_profile', JSON.stringify(profile));
+        localStorage.setItem('auth_profile', JSON.stringify(enrichedProfile));
         this.router.navigate(['/dashboard']);
       })
     );

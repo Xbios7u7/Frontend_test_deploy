@@ -139,12 +139,10 @@ export class MainLayoutComponent implements OnInit {
     return { label: role ?? 'Usuario', class: 'role-tag--default' };
   });
 
-  /** Nombre del área para el topbar */
+  /** Nombre del área para el topbar (solo para usuarios desde area_admin hacia abajo) */
   readonly areaDisplayName = computed(() => {
-    const profile = this.authService.profile();
-    if (profile?.area?.name) return profile.area.name;
-    if (profile?.areaId) return 'Área Asignada';
-    return 'Mi Área';
+    if (this.authService.isSuperAdmin()) return null;
+    return this.authService.userAreaName() ?? null;
   });
 
   toggleSidebar(): void {

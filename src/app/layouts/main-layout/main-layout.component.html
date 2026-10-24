@@ -81,8 +81,8 @@
         <h1 class="topbar__title">SGAR — Sistema de Gestión</h1>
       </div>
       <div class="topbar__right">
-        <!-- Area name for area admins -->
-        @if (authService.isAreaAdmin()) {
+        <!-- Area name for users below superadmin -->
+        @if (!authService.isSuperAdmin() && areaDisplayName()) {
           <span class="topbar__area-name">
             <mat-icon class="topbar__area-icon">domain</mat-icon>
             {{ areaDisplayName() }}
@@ -102,6 +102,12 @@
             <p class="user-menu-header__role">
               <span class="role-tag role-tag--sm" [class]="roleBadge().class">{{ roleBadge().label }}</span>
             </p>
+            @if (!authService.isSuperAdmin() && areaDisplayName()) {
+              <p class="user-menu-header__area">
+                <mat-icon class="user-menu-header__area-icon">domain</mat-icon>
+                <span>{{ areaDisplayName() }}</span>
+              </p>
+            }
           </div>
           <button mat-menu-item (click)="openAvatarModal()">
             <mat-icon>photo_camera</mat-icon>

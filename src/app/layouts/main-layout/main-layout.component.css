@@ -259,6 +259,26 @@
   margin-top: 4px;
 }
 
+.user-menu-header__area {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 6px;
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: #38bdf8;
+  background: rgba(0, 188, 212, 0.1);
+  padding: 2px 8px;
+  border-radius: 6px;
+  border: 1px solid rgba(0, 188, 212, 0.2);
+}
+
+.user-menu-header__area-icon {
+  font-size: 14px;
+  width: 14px;
+  height: 14px;
+}
+
 /* === Modal Backdrop & Dialog === */
 .modal-backdrop {
   position: fixed;

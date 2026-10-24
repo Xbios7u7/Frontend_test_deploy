@@ -31,6 +31,29 @@
 .dashboard__welcome-right {
   display: flex;
   align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+/* === Area Badge === */
+.area-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 14px;
+  border-radius: 20px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  background: rgba(0, 188, 212, 0.12);
+  color: #38bdf8;
+  border: 1px solid rgba(0, 188, 212, 0.3);
+}
+
+.area-badge__icon {
+  font-size: 16px;
+  width: 16px;
+  height: 16px;
 }
 
 /* === Role Badge === */
@@ -246,6 +269,16 @@
 }
 
 .info-item__value--highlight {
-  color: #4dd0e1;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #38bdf8;
   font-weight: 600;
+}
+
+.info-item__icon {
+  font-size: 18px;
+  width: 18px;
+  height: 18px;
+  color: #38bdf8;
 }

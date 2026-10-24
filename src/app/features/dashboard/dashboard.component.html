@@ -7,6 +7,12 @@
       <p class="dashboard__subtitle">{{ dashboardSubtitle() }}</p>
     </div>
     <div class="dashboard__welcome-right">
+      @if (!isSuperAdmin() && userAreaName()) {
+        <span class="area-badge">
+          <mat-icon class="area-badge__icon">business</mat-icon>
+          {{ userAreaName() }}
+        </span>
+      }
       <span class="role-badge" [class]="roleBadge().class">
         <mat-icon class="role-badge__icon">verified_user</mat-icon>
         {{ roleBadge().label }}
@@ -90,22 +96,21 @@
               <span class="info-item__label">Rol</span>
               <span class="info-item__value">{{ roleBadge().label }}</span>
             </div>
-            @if (isAreaAdmin()) {
+            @if (userAreaName()) {
               <div class="info-item">
                 <span class="info-item__label">Área Asignada</span>
-                <span class="info-item__value info-item__value--highlight">{{ userAreaName() }}</span>
-              </div>
-              <div class="info-item">
-                <span class="info-item__label">Acceso</span>
-                <span class="info-item__value">Solo tu departamento</span>
-              </div>
-            }
-            @if (!isAreaAdmin() && !isSuperAdmin()) {
-              <div class="info-item">
-                <span class="info-item__label">Acceso</span>
-                <span class="info-item__value">Recursos asignados</span>
+                <span class="info-item__value info-item__value--highlight">
+                  <mat-icon class="info-item__icon">business</mat-icon>
+                  {{ userAreaName() }}
+                </span>
               </div>
             }
+            <div class="info-item">
+              <span class="info-item__label">Acceso</span>
+              <span class="info-item__value">
+                {{ isAreaAdmin() ? 'Administración departamental' : 'Recursos y operaciones del área' }}
+              </span>
+            </div>
           }
         </div>
       </div>

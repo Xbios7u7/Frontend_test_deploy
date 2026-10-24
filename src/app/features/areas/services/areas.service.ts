@@ -1,7 +1,8 @@
 import { Injectable, inject } from '@angular/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
-import { Observable } from 'rxjs';
+import { Observable, tap } from 'rxjs';
 import { environment } from '../../../../environments/environment';
+import { cacheAreas } from '../../../../app/core/utils/area-map.util';
 
 /* ═══════════════════════════════ INTERFACES ════════════════════════════════ */
 
@@ -66,7 +67,11 @@ export class AreasService {
     if (params.order) httpParams = httpParams.set('order', params.order);
     if (params.isActive !== undefined) httpParams = httpParams.set('isActive', params.isActive);
 
-    return this.http.get<PaginatedResponse<Area>>(this.baseUrl, { params: httpParams });
+    return this.http.get<PaginatedResponse<Area>>(this.baseUrl, { params: httpParams }).pipe(
+      tap((res) => {
+        if (res?.data) cacheAreas(res.data);
+      })
+    );
   }
 
   /** GET /admin/areas/:id */
@@ -76,12 +81,20 @@ export class AreasService {
 
   /** POST /admin/areas */
   create(dto: CreateAreaDto): Observable<Area> {
-    return this.http.post<Area>(this.baseUrl, dto);
+    return this.http.post<Area>(this.baseUrl, dto).pipe(
+      tap((area) => {
+        if (area) cacheAreas([area]);
+      })
+    );
   }
 
   /** PATCH /admin/areas/:id */
   update(id: string, dto: UpdateAreaDto): Observable<Area> {
-    return this.http.patch<Area>(`${this.baseUrl}/${id}`, dto);
+    return this.http.patch<Area>(`${this.baseUrl}/${id}`, dto).pipe(
+      tap((area) => {
+        if (area) cacheAreas([area]);
+      })
+    );
   }
 
   /** DELETE /admin/areas/:id */

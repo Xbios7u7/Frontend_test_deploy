@@ -59,23 +59,27 @@ export default class DashboardComponent implements OnInit {
   readonly userRole = computed(() => this.authService.userRole());
   readonly userName = computed(() => this.authService.profile()?.name ?? 'Usuario');
   readonly userAreaName = computed(() => {
-    const profile = this.authService.profile();
-    if (profile?.area?.name) return profile.area.name;
-    if (profile?.areaId) return 'Área Asignada';
-    return 'Mi Área';
+    if (this.isSuperAdmin()) return null;
+    return this.authService.userAreaName();
   });
 
   /** Dashboard subtitle changes per role */
   readonly dashboardTitle = computed(() => {
     if (this.isSuperAdmin()) return 'Panel de Administración Global';
-    if (this.isAreaAdmin()) return `Panel de Área — ${this.userAreaName()}`;
-    return 'Mi Panel';
+    const area = this.userAreaName();
+    if (this.isAreaAdmin()) {
+      return area ? `Panel de Área — ${area}` : 'Panel de Administración de Área';
+    }
+    return area ? `Mi Panel — ${area}` : 'Mi Panel';
   });
 
   readonly dashboardSubtitle = computed(() => {
     if (this.isSuperAdmin()) return 'Resumen general de todos los módulos del sistema';
-    if (this.isAreaAdmin()) return 'Resumen de recursos, usuarios y auditoría de tu área';
-    return 'Tus recursos asignados';
+    const area = this.userAreaName();
+    if (this.isAreaAdmin()) {
+      return area ? `Resumen de recursos, usuarios y auditoría de ${area}` : 'Resumen de recursos, usuarios y auditoría de tu área';
+    }
+    return area ? `Tus recursos asignados en el área de ${area}` : 'Tus recursos asignados';
   });
 
   readonly roleBadge = computed(() => {
