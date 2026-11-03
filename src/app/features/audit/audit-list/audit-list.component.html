@@ -135,10 +135,37 @@
         </select>
       </div>
 
-      <div class="filter-actions" *ngIf="hasActiveFilters">
-        <button type="button" class="btn-clear" (click)="clearFilters()">
+      <div class="filter-actions">
+        <button
+          *ngIf="hasActiveFilters"
+          type="button"
+          class="btn-clear"
+          (click)="clearFilters()"
+        >
           <span class="material-icons">filter_alt_off</span>
           Limpiar filtros
+        </button>
+
+        <button
+          type="button"
+          class="btn-export"
+          [disabled]="isExporting || isLoading || auditLogs.length === 0"
+          (click)="exportToExcel()"
+          title="Descargar registros en formato CSV compatible con Microsoft Excel"
+        >
+          <span class="material-icons">download</span>
+          {{ isExporting ? 'Exportando...' : 'Descargar Excel' }}
+        </button>
+
+        <button
+          type="button"
+          class="btn-bulk-delete"
+          [disabled]="isBulkDeleting || isLoading || auditLogs.length === 0"
+          (click)="deleteAllMatchingLogs()"
+          title="Eliminar registros para liberar espacio en la base de datos"
+        >
+          <span class="material-icons">delete_sweep</span>
+          {{ isBulkDeleting ? bulkDeleteProgress : (hasActiveFilters ? 'Eliminar filtrados' : 'Eliminar todos los logs') }}
         </button>
       </div>
     </div>

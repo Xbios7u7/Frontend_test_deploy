@@ -511,15 +511,18 @@ export default class ResourceListComponent implements OnInit, OnDestroy {
       });
     }
 
-    // Cargar imagen o portada si está disponible
-    this.resourcesService.getImage(r.id, area).subscribe({
-      next: (res) => {
-        this.imageDetail = res;
-      },
-      error: () => {
-        this.imageDetail = null;
-      },
-    });
+    // Cargar imagen o portada solo si el recurso tiene portada en S3
+    const hasCover = Boolean((r as any).imageS3Key || (r as any).image_s3_key || r.coverImageUrl);
+    if (hasCover) {
+      this.resourcesService.getImage(r.id, area).subscribe({
+        next: (res) => {
+          this.imageDetail = res;
+        },
+        error: () => {
+          this.imageDetail = null;
+        },
+      });
+    }
   }
 
   closeDetailModal(): void {

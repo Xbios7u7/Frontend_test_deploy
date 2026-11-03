@@ -57,16 +57,31 @@ export class MainLayoutComponent implements OnInit {
   selectedFile: File | null = null;
   avatarModalError: string | null = null;
 
+  private get noAvatarCacheKey(): string {
+    const uid = this.authService.profile()?.id || this.authService.user()?.email || 'current';
+    return `sgar_no_avatar_${uid}`;
+  }
+
   ngOnInit(): void {
-    // Si el usuario está autenticado, cargar su avatar firmado desde S3
+    // Si el usuario está autenticado, cargar su avatar firmado desde S3 solo si no sabemos que carece de él
     if (this.authService.isAuthenticated()) {
+      const skipFetch = typeof localStorage !== 'undefined' && localStorage.getItem(this.noAvatarCacheKey) === '1';
+      if (skipFetch) return;
+
       this.usersService.getMyAvatar().subscribe({
         next: (res) => {
           if (res?.url) {
+            if (typeof localStorage !== 'undefined') {
+              localStorage.removeItem(this.noAvatarCacheKey);
+            }
             this.authService.updateAvatarUrl(res.url);
           }
         },
-        error: () => {},
+        error: (err) => {
+          if (err?.status === 404 && typeof localStorage !== 'undefined') {
+            localStorage.setItem(this.noAvatarCacheKey, '1');
+          }
+        },
       });
     }
   }
@@ -193,6 +208,9 @@ export class MainLayoutComponent implements OnInit {
 
     this.usersService.uploadMyAvatar(this.selectedFile).subscribe({
       next: () => {
+        if (typeof localStorage !== 'undefined') {
+          localStorage.removeItem(this.noAvatarCacheKey);
+        }
         this.usersService.getMyAvatar().subscribe({
           next: (res) => {
             this.authService.updateAvatarUrl(res.url);
@@ -218,6 +236,9 @@ export class MainLayoutComponent implements OnInit {
 
     this.usersService.deleteMyAvatar().subscribe({
       next: () => {
+        if (typeof localStorage !== 'undefined') {
+          localStorage.setItem(this.noAvatarCacheKey, '1');
+        }
         this.authService.updateAvatarUrl(null);
         this.avatarPreview.set(null);
         this.selectedFile = null;

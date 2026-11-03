@@ -2,7 +2,7 @@ import { Component, OnInit, OnDestroy, inject } from '@angular/core';
 import { CommonModule, DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router, ActivatedRoute } from '@angular/router';
-import { Subject, debounceTime, distinctUntilChanged, takeUntil } from 'rxjs';
+import { Subject, debounceTime, distinctUntilChanged, takeUntil, firstValueFrom } from 'rxjs';
 
 import {
   AuditService,
@@ -31,6 +31,9 @@ export default class AuditListComponent implements OnInit, OnDestroy {
   allLogs: AuditLog[] = [];
   auditLogs: AuditLog[] = [];
   isLoading = false;
+  isExporting = false;
+  isBulkDeleting = false;
+  bulkDeleteProgress = '';
   isDeleting: Record<string, boolean> = {};
   alert: { type: 'success' | 'error'; message: string } | null = null;
 
@@ -210,12 +213,12 @@ export default class AuditListComponent implements OnInit, OnDestroy {
     return h * 60 + m;
   }
 
-  private applyClientFilters(): void {
+  private filterLogsArray(logs: AuditLog[]): AuditLog[] {
     const q = this.searchTerm.trim().toLowerCase();
     const minMinutes = this.parseMinutes(this.timeFrom);
     const maxMinutes = this.parseMinutes(this.timeTo);
 
-    const filtered = this.allLogs.filter((log) => {
+    return logs.filter((log) => {
       const op = resolveOperationInfo(log);
       const mod = resolveTargetModule(log);
 
@@ -255,6 +258,10 @@ export default class AuditListComponent implements OnInit, OnDestroy {
 
       return true;
     });
+  }
+
+  private applyClientFilters(): void {
+    const filtered = this.filterLogsArray(this.allLogs);
 
     this.total = filtered.length;
     this.totalPages = Math.max(1, Math.ceil(this.total / this.limit));
@@ -263,6 +270,194 @@ export default class AuditListComponent implements OnInit, OnDestroy {
     }
     const start = (this.page - 1) * this.limit;
     this.auditLogs = filtered.slice(start, start + this.limit);
+  }
+
+  private async fetchAllMatchingLogs(maxPages = 15): Promise<AuditLog[]> {
+    const bounds = this.buildIsoDateBounds();
+    if (bounds.invalidRange) return [];
+
+    const areaId = this.authService.userAreaId();
+    const collected: AuditLog[] = [];
+    let currentPage = 1;
+    let totalServerPages = 1;
+
+    while (currentPage <= totalServerPages && currentPage <= maxPages) {
+      const params: any = {
+        page: currentPage,
+        limit: 100,
+        action: this.actionFilter || undefined,
+        entity: this.moduleFilter === 'http' ? 'http' : undefined,
+        createdFrom: bounds.createdFrom,
+        createdTo: bounds.createdTo,
+        order: this.orderFilter,
+      };
+
+      const res = this.isAreaScoped && areaId
+        ? await firstValueFrom(this.auditService.findAllByArea(areaId, params))
+        : await firstValueFrom(this.auditService.findAll(params));
+
+      if (res?.data?.length) {
+        collected.push(...res.data);
+      }
+      totalServerPages = res?.totalPages || 1;
+      currentPage++;
+    }
+
+    return this.hasClientRefinement ? this.filterLogsArray(collected) : collected;
+  }
+
+  async exportToExcel(): Promise<void> {
+    if (this.isExporting) return;
+    this.isExporting = true;
+
+    try {
+      const logs = await this.fetchAllMatchingLogs(20);
+      if (logs.length === 0) {
+        this.showAlert('error', 'No hay registros de auditoría para exportar con los filtros actuales.');
+        this.isExporting = false;
+        return;
+      }
+
+      const escapeCsv = (val: unknown): string => {
+        const str = val === null || val === undefined ? '' : String(val);
+        return `"${str.replace(/"/g, '""')}"`;
+      };
+
+      const headers = [
+        'ID Registro',
+        'Fecha',
+        'Hora',
+        'Tipo Operacion',
+        'Modulo',
+        'Que Paso (Descripcion)',
+        'Evento Tecnico',
+        'Tabla / Entidad',
+        'Microservicio Origen',
+        'Metodo HTTP',
+        'Ruta HTTP',
+        'Codigo HTTP',
+        'Duracion (ms)',
+        'Campos Modificados',
+        'ID Entidad Afectada',
+        'ID Usuario (Actor)',
+        'ID Area',
+      ];
+
+      const rows = logs.map((log) => {
+        const d = new Date(log.createdAt);
+        const dateStr = !isNaN(d.getTime())
+          ? d.toLocaleDateString('es-CL', { day: '2-digit', month: '2-digit', year: 'numeric' })
+          : log.createdAt;
+        const timeStr = !isNaN(d.getTime())
+          ? d.toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false })
+          : '';
+        const op = resolveOperationInfo(log);
+        const mod = resolveTargetModule(log);
+        const desc = describeAuditEvent(log);
+        const meta = log.metadata || {};
+        const changed = this.getChangedFields(log).join(', ');
+
+        return [
+          log.id,
+          dateStr,
+          timeStr,
+          op.verb,
+          mod.label,
+          desc,
+          log.action,
+          log.entity,
+          meta['source'] ?? '',
+          meta['method'] ?? '',
+          meta['route'] ?? '',
+          meta['statusCode'] ?? '',
+          meta['durationMs'] ?? '',
+          changed,
+          log.entityId ?? '',
+          log.userId ?? 'Sistema',
+          log.areaId ?? '',
+        ]
+          .map(escapeCsv)
+          .join(';');
+      });
+
+      // UTF-8 BOM + separador ';' para apertura directa en Microsoft Excel en español
+      const csvContent = '\uFEFF' + [headers.map(escapeCsv).join(';'), ...rows].join('\r\n');
+      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      const dateSuffix = this.dateFrom || new Date().toISOString().slice(0, 10);
+      link.href = url;
+      link.download = `auditoria_sgar_${dateSuffix}.csv`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+
+      this.showAlert('success', `Se exportaron ${logs.length} registros a Excel correctamente.`);
+    } catch {
+      this.showAlert('error', 'Ocurrió un error al exportar los registros de auditoría.');
+    } finally {
+      this.isExporting = false;
+    }
+  }
+
+  async deleteAllMatchingLogs(): Promise<void> {
+    if (this.isBulkDeleting) return;
+    this.isBulkDeleting = true;
+    this.bulkDeleteProgress = 'Calculando registros...';
+
+    try {
+      const logsToDelete = await this.fetchAllMatchingLogs(20);
+      if (logsToDelete.length === 0) {
+        this.showAlert('error', 'No hay registros para eliminar.');
+        this.isBulkDeleting = false;
+        this.bulkDeleteProgress = '';
+        return;
+      }
+
+      const scopeText = this.hasActiveFilters
+        ? `los ${logsToDelete.length} registros filtrados actualmente`
+        : `TODOS los registros cargados (${logsToDelete.length} registros)`;
+
+      const confirmed = confirm(
+        `¿Estás seguro de que deseas eliminar ${scopeText} para liberar espacio?\n\nRecomendación: Descarga primero el respaldo en Excel antes de continuar.`
+      );
+
+      if (!confirmed) {
+        this.isBulkDeleting = false;
+        this.bulkDeleteProgress = '';
+        return;
+      }
+
+      const areaId = this.authService.userAreaId();
+      let deletedCount = 0;
+      const batchSize = 8;
+
+      for (let i = 0; i < logsToDelete.length; i += batchSize) {
+        const batch = logsToDelete.slice(i, i + batchSize);
+        this.bulkDeleteProgress = `Eliminando ${Math.min(i + batch.length, logsToDelete.length)} / ${logsToDelete.length}...`;
+
+        await Promise.allSettled(
+          batch.map((item) => {
+            const req$ = this.isAreaScoped && areaId
+              ? this.auditService.removeByArea(areaId, item.id)
+              : this.auditService.remove(item.id);
+            return firstValueFrom(req$).then(() => {
+              deletedCount++;
+            });
+          })
+        );
+      }
+
+      this.page = 1;
+      this.showAlert('success', `Se eliminaron ${deletedCount} registros de auditoría correctamente.`);
+      this.loadData();
+    } catch {
+      this.showAlert('error', 'Error durante la eliminación masiva de registros.');
+    } finally {
+      this.isBulkDeleting = false;
+      this.bulkDeleteProgress = '';
+    }
   }
 
   onSearch(term: string): void {
