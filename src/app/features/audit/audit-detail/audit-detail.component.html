@@ -18,49 +18,95 @@
   </div>
 
   <div *ngIf="!isLoading && auditLog" class="detail-grid">
-    <!-- Información general -->
-    <div class="card">
-      <h3 class="card-title">
-        <span class="material-icons">info</span>
-        Información del Evento
-      </h3>
+    <!-- Resumen Ejecutivo de lo que ocurrió -->
+    <div class="card" *ngIf="getOperation(auditLog) as op">
+      <ng-container *ngIf="getModule(auditLog) as mod">
+        <h3 class="card-title">
+          <span class="material-icons">analytics</span>
+          Resumen de la Actividad
+        </h3>
 
-      <div class="info-list">
-        <div class="info-item">
-          <span class="info-item__label">ID de Registro</span>
-          <span class="info-item__val mono">{{ auditLog.id }}</span>
+        <div class="summary-banner">
+          <span class="op-badge" [ngClass]="op.cssClass">
+            <span class="material-icons">{{ op.icon }}</span>
+            {{ op.verb }} — {{ op.label }}
+          </span>
+          <span class="module-pill">
+            <span class="material-icons">{{ mod.icon }}</span>
+            Módulo: {{ mod.label }}
+          </span>
         </div>
 
-        <div class="info-item">
-          <span class="info-item__label">Acción</span>
-          <span class="action-chip">{{ auditLog.action }}</span>
+        <p class="summary-description">{{ getDescription(auditLog) }}</p>
+
+        <div class="info-list">
+          <div class="info-item">
+            <span class="info-item__label">ID de Registro</span>
+            <span class="info-item__val mono">{{ auditLog.id }}</span>
+          </div>
+
+          <div class="info-item">
+            <span class="info-item__label">Evento Técnico</span>
+            <span class="action-chip">{{ auditLog.action }}</span>
+          </div>
+
+          <div class="info-item">
+            <span class="info-item__label">Tabla / Entidad</span>
+            <span class="entity-badge">{{ auditLog.entity }}</span>
+          </div>
+
+          <div class="info-item">
+            <span class="info-item__label">Microservicio Origen</span>
+            <span class="info-item__val mono">{{ auditLog.metadata?.['source'] || '—' }}</span>
+          </div>
+
+          <div class="info-item">
+            <span class="info-item__label">ID de Entidad Afectada</span>
+            <span class="info-item__val mono">{{ auditLog.entityId || '—' }}</span>
+          </div>
+
+          <div class="info-item">
+            <span class="info-item__label">ID de Usuario (Actor)</span>
+            <span class="info-item__val mono">{{ auditLog.userId || '— (Sistema)' }}</span>
+          </div>
+
+          <div class="info-item">
+            <span class="info-item__label">ID de Área</span>
+            <span class="info-item__val mono">{{ auditLog.areaId || '—' }}</span>
+          </div>
+
+          <div class="info-item">
+            <span class="info-item__label">Fecha y Hora Exacta</span>
+            <span class="info-item__val">{{ auditLog.createdAt | date:'dd/MM/yyyy HH:mm:ss' }}</span>
+          </div>
+
+          <div class="info-item" *ngIf="auditLog.metadata?.['method'] || auditLog.metadata?.['route']">
+            <span class="info-item__label">Método y Ruta HTTP</span>
+            <span class="info-item__val mono">
+              {{ auditLog.metadata?.['method'] || '' }} {{ auditLog.metadata?.['route'] || '' }}
+            </span>
+          </div>
+
+          <div class="info-item" *ngIf="auditLog.metadata?.['statusCode']">
+            <span class="info-item__label">Respuesta y Latencia HTTP</span>
+            <span class="info-item__val mono">
+              HTTP {{ auditLog.metadata?.['statusCode'] }}
+              <ng-container *ngIf="auditLog.metadata?.['durationMs'] !== undefined">
+                ({{ auditLog.metadata?.['durationMs'] }} ms)
+              </ng-container>
+            </span>
+          </div>
         </div>
 
-        <div class="info-item">
-          <span class="info-item__label">Entidad</span>
-          <span class="entity-badge">{{ auditLog.entity }}</span>
+        <div class="changed-fields-section" *ngIf="getChangedFields(auditLog) as fields">
+          <ng-container *ngIf="fields.length > 0">
+            <span class="info-item__label">Campos Modificados en Base de Datos</span>
+            <div class="fields-chips">
+              <span *ngFor="let field of fields" class="field-chip">{{ field }}</span>
+            </div>
+          </ng-container>
         </div>
-
-        <div class="info-item">
-          <span class="info-item__label">ID de Entidad</span>
-          <span class="info-item__val mono">{{ auditLog.entityId || '—' }}</span>
-        </div>
-
-        <div class="info-item">
-          <span class="info-item__label">ID de Usuario</span>
-          <span class="info-item__val mono">{{ auditLog.userId || '— (Sistema)' }}</span>
-        </div>
-
-        <div class="info-item">
-          <span class="info-item__label">ID de Área</span>
-          <span class="info-item__val mono">{{ auditLog.areaId || '—' }}</span>
-        </div>
-
-        <div class="info-item">
-          <span class="info-item__label">Fecha y Hora</span>
-          <span class="info-item__val">{{ auditLog.createdAt | date:'dd/MM/yyyy HH:mm:ss' }}</span>
-        </div>
-      </div>
+      </ng-container>
     </div>
 
     <!-- Metadata / Payload -->

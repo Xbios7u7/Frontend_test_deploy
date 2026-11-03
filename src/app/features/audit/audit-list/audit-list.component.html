@@ -9,39 +9,138 @@
     [subtitle]="pageSubtitle"
   />
 
-  <div class="filters">
-    <div class="search-box">
-      <span class="material-icons search-box__icon">search</span>
-      <input
-        class="search-box__input"
-        type="text"
-        placeholder="Buscar por acción, entidad..."
-        [ngModel]="searchTerm"
-        (ngModelChange)="onSearch($event)"
-      />
+  <div class="filters-panel card">
+    <div class="filters-row">
+      <div class="search-box">
+        <span class="material-icons search-box__icon">search</span>
+        <input
+          class="search-box__input"
+          type="text"
+          placeholder="Buscar por ruta, acción, entidad, ID o detalle..."
+          [ngModel]="searchTerm"
+          (ngModelChange)="onSearch($event)"
+        />
+      </div>
+
+      <div class="filter-field">
+        <label class="filter-label">Tipo de Acción (Verbo)</label>
+        <select
+          class="filter-select"
+          [ngModel]="operationFilter"
+          (ngModelChange)="onOperationFilterChange($event)"
+        >
+          <option value="">Todas (ADD, PUT, DELETE, GET...)</option>
+          <option value="ADD">ADD / POST (Creación)</option>
+          <option value="PUT">PUT / PATCH (Actualización / Subida)</option>
+          <option value="DELETE">DELETE (Eliminación)</option>
+          <option value="GET">GET (Consulta / Lectura)</option>
+          <option value="AUTH">AUTH (Login / Logout / Sesión)</option>
+        </select>
+      </div>
+
+      <div class="filter-field">
+        <label class="filter-label">Dónde ocurrió (Módulo)</label>
+        <select
+          class="filter-select"
+          [ngModel]="moduleFilter"
+          (ngModelChange)="onModuleFilterChange($event)"
+        >
+          <option value="">Todos los módulos</option>
+          <option value="resources">Recursos (resources)</option>
+          <option value="users">Usuarios (users)</option>
+          <option value="areas">Áreas (areas)</option>
+          <option value="roles">Roles (roles)</option>
+          <option value="permissions">Permisos (permissions)</option>
+          <option value="role_permissions">Permisos de Rol (role_permissions)</option>
+          <option value="user_sessions">Sesiones / Auth (user_sessions)</option>
+          <option value="audit_logs">Auditoría (audit_logs)</option>
+          <option value="http">Solo Tráfico HTTP (http)</option>
+        </select>
+      </div>
+
+      <div class="filter-field">
+        <label class="filter-label">Evento Técnico</label>
+        <select
+          class="filter-select"
+          [ngModel]="actionFilter"
+          (ngModelChange)="onActionFilterChange($event)"
+        >
+          <option value="">Todos los eventos</option>
+          <option value="data.created">data.created (BD Creado)</option>
+          <option value="data.updated">data.updated (BD Actualizado)</option>
+          <option value="data.deleted">data.deleted (BD Eliminado)</option>
+          <option value="http.completed">http.completed (HTTP Completado)</option>
+          <option value="http.accepted">http.accepted (HTTP Recibido)</option>
+          <option value="http.aborted">http.aborted (HTTP Interrumpido)</option>
+          <option value="rpc.completed">rpc.completed (RPC Completado)</option>
+          <option value="auth.login.succeeded">auth.login.succeeded (Login OK)</option>
+          <option value="auth.login.failed">auth.login.failed (Login Fallido)</option>
+          <option value="auth.logout">auth.logout (Logout)</option>
+          <option value="auth.user.registered">auth.user.registered (Registro)</option>
+          <option value="auth.session.revoked">auth.session.revoked (Sesión Revocada)</option>
+        </select>
+      </div>
     </div>
 
-    <div class="filter-group">
-      <select class="filter-select" (change)="onActionFilterChange($any($event.target).value)">
-        <option value="">Todas las acciones</option>
-        <option value="user.created">user.created</option>
-        <option value="user.updated">user.updated</option>
-        <option value="user.deleted">user.deleted</option>
-        <option value="auth.login">auth.login</option>
-        <option value="resource.created">resource.created</option>
-        <option value="resource.uploaded">resource.uploaded</option>
-        <option value="role.updated">role.updated</option>
-      </select>
+    <div class="filters-row filters-row--datetime">
+      <div class="filter-field">
+        <label class="filter-label">Fecha Desde</label>
+        <input
+          type="date"
+          class="filter-input"
+          [(ngModel)]="dateFrom"
+          (change)="onDateOrTimeChange()"
+        />
+      </div>
 
-      <select class="filter-select" (change)="onEntityFilterChange($any($event.target).value)">
-        <option value="">Todas las entidades</option>
-        <option value="users">users</option>
-        <option value="roles">roles</option>
-        <option value="permissions">permissions</option>
-        <option value="resources">resources</option>
-        <option value="areas">areas</option>
-        <option value="auth">auth</option>
-      </select>
+      <div class="filter-field">
+        <label class="filter-label">Fecha Hasta</label>
+        <input
+          type="date"
+          class="filter-input"
+          [(ngModel)]="dateTo"
+          (change)="onDateOrTimeChange()"
+        />
+      </div>
+
+      <div class="filter-field">
+        <label class="filter-label">Hora Desde (ej. 15:00)</label>
+        <input
+          type="time"
+          class="filter-input"
+          [(ngModel)]="timeFrom"
+          (change)="onDateOrTimeChange()"
+        />
+      </div>
+
+      <div class="filter-field">
+        <label class="filter-label">Hora Hasta (ej. 16:00)</label>
+        <input
+          type="time"
+          class="filter-input"
+          [(ngModel)]="timeTo"
+          (change)="onDateOrTimeChange()"
+        />
+      </div>
+
+      <div class="filter-field">
+        <label class="filter-label">Orden</label>
+        <select
+          class="filter-select"
+          [ngModel]="orderFilter"
+          (ngModelChange)="onOrderChange($event)"
+        >
+          <option value="desc">Más recientes primero</option>
+          <option value="asc">Más antiguos primero</option>
+        </select>
+      </div>
+
+      <div class="filter-actions" *ngIf="hasActiveFilters">
+        <button type="button" class="btn-clear" (click)="clearFilters()">
+          <span class="material-icons">filter_alt_off</span>
+          Limpiar filtros
+        </button>
+      </div>
     </div>
   </div>
 
@@ -55,51 +154,106 @@
       <table class="data-table">
         <thead>
           <tr>
-            <th>Acción</th>
-            <th>Entidad</th>
-            <th>ID Entidad</th>
-            <th>Fecha</th>
+            <th>Tipo / Acción</th>
+            <th>Dónde ocurrió (Módulo)</th>
+            <th>Qué pasó en el registro</th>
+            <th>ID Entidad / Actor</th>
+            <th>Fecha y Hora</th>
             <th>Acciones</th>
           </tr>
         </thead>
         <tbody>
           <tr *ngFor="let row of auditLogs; trackBy: trackById">
-            <td>
-              <span class="action-chip">{{ row.action }}</span>
-            </td>
-            <td>
-              <span class="entity-badge">{{ row.entity }}</span>
-            </td>
-            <td class="text-muted text-sm mono">
-              {{ row.entityId ? (row.entityId | slice:0:8) + '...' : '—' }}
-            </td>
-            <td class="text-muted text-sm">
-              {{ row.createdAt | date:'dd/MM/yyyy HH:mm' }}
-            </td>
-            <td>
-              <div class="actions">
-                <button
-                  class="btn-icon btn-icon--detail"
-                  title="Ver detalle"
-                  (click)="viewDetail(row.id)"
-                >
-                  <span class="material-icons">visibility</span>
-                </button>
-                <button
-                  class="btn-icon btn-icon--delete"
-                  [disabled]="isDeleting[row.id]"
-                  title="Eliminar"
-                  (click)="deleteAudit(row)"
-                >
-                  <span class="material-icons">delete</span>
-                </button>
-              </div>
-            </td>
+            <ng-container *ngIf="getOperation(row) as op">
+              <ng-container *ngIf="getModule(row) as mod">
+                <td>
+                  <div class="op-cell">
+                    <span class="op-badge" [ngClass]="op.cssClass">
+                      <span class="material-icons op-badge__icon">{{ op.icon }}</span>
+                      {{ op.verb }}
+                    </span>
+                    <span class="action-chip">{{ row.action }}</span>
+                  </div>
+                </td>
+                <td>
+                  <div class="module-cell">
+                    <span class="module-pill">
+                      <span class="material-icons module-pill__icon">{{ mod.icon }}</span>
+                      {{ mod.label }}
+                    </span>
+                    <span class="entity-sub">
+                      tabla/entidad: <code>{{ mod.rawEntity }}</code>
+                      <ng-container *ngIf="mod.source"> · {{ mod.source }}</ng-container>
+                    </span>
+                  </div>
+                </td>
+                <td>
+                  <div class="event-detail-cell">
+                    <span class="event-description">{{ getDescription(row) }}</span>
+                    <div *ngIf="getHttpMeta(row) as httpMeta" class="meta-tags">
+                      <span *ngIf="httpMeta.method" class="meta-tag meta-tag--method">{{ httpMeta.method }}</span>
+                      <code *ngIf="httpMeta.route" class="meta-route">{{ httpMeta.route }}</code>
+                      <span
+                        *ngIf="httpMeta.statusCode"
+                        class="meta-tag"
+                        [class.meta-tag--ok]="httpMeta.statusCode < 400"
+                        [class.meta-tag--err]="httpMeta.statusCode >= 400"
+                      >
+                        HTTP {{ httpMeta.statusCode }}
+                      </span>
+                      <span *ngIf="httpMeta.durationMs !== undefined" class="meta-tag">
+                        {{ httpMeta.durationMs }} ms
+                      </span>
+                    </div>
+                    <div *ngIf="getChangedFields(row) as fields" class="meta-tags">
+                      <span *ngFor="let field of fields" class="meta-tag meta-tag--field">
+                        {{ field }}
+                      </span>
+                    </div>
+                  </div>
+                </td>
+                <td class="text-muted text-sm mono">
+                  <div class="ids-cell">
+                    <span title="ID Entidad: {{ row.entityId || 'N/A' }}">
+                      <strong>Entidad:</strong> {{ row.entityId ? (row.entityId | slice:0:8) + '...' : '—' }}
+                    </span>
+                    <span title="ID Usuario: {{ row.userId || 'Sistema' }}">
+                      <strong>Actor:</strong> {{ row.userId ? (row.userId | slice:0:8) + '...' : 'Sistema' }}
+                    </span>
+                  </div>
+                </td>
+                <td class="text-muted text-sm">
+                  <div class="date-cell">
+                    <span class="date-main">{{ row.createdAt | date:'dd/MM/yyyy' }}</span>
+                    <span class="time-sub mono">{{ row.createdAt | date:'HH:mm:ss' }}</span>
+                  </div>
+                </td>
+                <td>
+                  <div class="actions">
+                    <button
+                      class="btn-icon btn-icon--detail"
+                      title="Ver detalle completo"
+                      (click)="viewDetail(row.id)"
+                    >
+                      <span class="material-icons">visibility</span>
+                    </button>
+                    <button
+                      class="btn-icon btn-icon--delete"
+                      [disabled]="isDeleting[row.id]"
+                      title="Eliminar"
+                      (click)="deleteAudit(row)"
+                    >
+                      <span class="material-icons">delete</span>
+                    </button>
+                  </div>
+                </td>
+              </ng-container>
+            </ng-container>
           </tr>
           <tr *ngIf="auditLogs.length === 0">
-            <td colspan="5" class="no-data">
+            <td colspan="6" class="no-data">
               <span class="material-icons">history_toggle_off</span>
-              <span>No se encontraron registros de auditoría</span>
+              <span>No se encontraron registros de auditoría con los filtros seleccionados</span>
             </td>
           </tr>
         </tbody>

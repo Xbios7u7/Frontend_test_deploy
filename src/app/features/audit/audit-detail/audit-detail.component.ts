@@ -2,7 +2,15 @@ import { Component, OnInit, inject } from '@angular/core';
 import { CommonModule, DatePipe } from '@angular/common';
 import { ActivatedRoute, Router } from '@angular/router';
 
-import { AuditService, AuditLog } from '../services/audit.service';
+import {
+  AuditService,
+  AuditLog,
+  AuditOperationInfo,
+  AuditModuleInfo,
+  resolveOperationInfo,
+  resolveTargetModule,
+  describeAuditEvent,
+} from '../services/audit.service';
 import { PageHeaderComponent } from '../../../shared/components/page-header/page-header.component';
 import { AuthService } from '../../../core/auth';
 
@@ -71,5 +79,23 @@ export default class AuditDetailComponent implements OnInit {
     } catch {
       return String(data);
     }
+  }
+
+  getOperation(log: AuditLog): AuditOperationInfo {
+    return resolveOperationInfo(log);
+  }
+
+  getModule(log: AuditLog): AuditModuleInfo {
+    return resolveTargetModule(log);
+  }
+
+  getDescription(log: AuditLog): string {
+    return describeAuditEvent(log);
+  }
+
+  getChangedFields(log: AuditLog): string[] {
+    const fields = log.metadata?.['changedFields'];
+    if (!Array.isArray(fields)) return [];
+    return fields.filter((f): f is string => typeof f === 'string');
   }
 }

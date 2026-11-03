@@ -144,10 +144,11 @@ export default class DashboardComponent implements OnInit {
       { icon: 'business', label: 'Áreas', value: 0, route: '/areas', color: '#00bcd4', gradient: 'linear-gradient(135deg, #00bcd4, #0097a7)' },
       { icon: 'admin_panel_settings', label: 'Roles', value: 0, route: '/roles', color: '#ff9800', gradient: 'linear-gradient(135deg, #ff9800, #f57c00)' },
       { icon: 'inventory_2', label: 'Recursos', value: 0, route: '/resources', color: '#00c853', gradient: 'linear-gradient(135deg, #00c853, #00a844)' },
+      { icon: 'history', label: 'Auditoría', value: 0, route: '/audit', color: '#ec4899', gradient: 'linear-gradient(135deg, #ec4899, #db2777)' },
     ];
 
     let completed = 0;
-    const totalCalls = 4;
+    const totalCalls = 5;
     const checkDone = () => { completed++; if (completed >= totalCalls) { this.stats.set([...cards]); this.loading.set(false); } };
 
     this.usersService.findAll({ limit: 1 }).subscribe({
@@ -164,6 +165,10 @@ export default class DashboardComponent implements OnInit {
     });
     this.resourcesService.findAll({ limit: 1 }).subscribe({
       next: (res) => { cards[3] = { ...cards[3], value: res.total }; },
+      error: () => checkDone(), complete: checkDone,
+    });
+    this.auditService.findAll({ limit: 1 }).subscribe({
+      next: (res) => { cards[4] = { ...cards[4], value: res.total }; },
       error: () => checkDone(), complete: checkDone,
     });
   }

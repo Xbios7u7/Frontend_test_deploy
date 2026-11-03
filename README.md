@@ -1,4 +1,7 @@
-# FrontendCapstone
+# FrontendCapstone — SGAR (Sistema de Gestión y Administración de Recursos)
+
+> 📘 **Documentación Oficial de Entrega:**  
+> Consulta el documento técnico completo de arquitectura, seguridad y servicios cloud en [ENTREGA-ARQUITECTURA-AWS.md](ENTREGA-ARQUITECTURA-AWS.md).
 
 This project was generated using [Angular CLI](https://github.com/angular/angular-cli) version 19.2.10.
 
