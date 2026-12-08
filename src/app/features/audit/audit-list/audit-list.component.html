@@ -162,10 +162,20 @@
           class="btn-bulk-delete"
           [disabled]="isBulkDeleting || isLoading || auditLogs.length === 0"
           (click)="deleteAllMatchingLogs()"
-          title="Eliminar registros para liberar espacio en la base de datos"
+          title="Eliminar hasta 100 registros por lote sin saturar el servidor"
         >
           <span class="material-icons">delete_sweep</span>
-          {{ isBulkDeleting ? bulkDeleteProgress : (hasActiveFilters ? 'Eliminar filtrados' : 'Eliminar todos los logs') }}
+          {{ isBulkDeleting ? bulkDeleteProgress : (hasActiveFilters ? 'Eliminar filtrados (máx. 100)' : 'Eliminar lote (máx. 100)') }}
+        </button>
+
+        <button
+          *ngIf="isBulkDeleting"
+          type="button"
+          class="btn-clear"
+          (click)="cancelBulkDelete()"
+        >
+          <span class="material-icons">stop_circle</span>
+          Detener
         </button>
       </div>
     </div>

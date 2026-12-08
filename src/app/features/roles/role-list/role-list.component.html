@@ -36,7 +36,7 @@
           <tr>
             <th>Nombre del Rol</th>
             <th>Descripción</th>
-            <th>Permisos Asignados (role_permissions)</th>
+            <th>Permisos Asignados</th>
             <th>Estado</th>
             <th>Acciones</th>
           </tr>
@@ -48,6 +48,7 @@
                 <span class="role-name-text">{{ role.name }}</span>
                 <span *ngIf="role.name === 'superadministrador'" class="role-system-badge role-system-badge--super">Global</span>
                 <span *ngIf="role.name === 'administrador'" class="role-system-badge role-system-badge--area">Área Admin</span>
+                <span *ngIf="role.name.toLowerCase() === 'usuario normal'" class="role-system-badge role-system-badge--operator">Operador</span>
               </div>
             </td>
             <td class="text-muted">{{ role.description || '—' }}</td>
@@ -69,7 +70,7 @@
             <td><app-status-badge [isActive]="role.isActive" /></td>
             <td>
               <div class="actions">
-                <button class="btn-icon btn-icon--perms" title="Configurar Permisos (role_permissions)" (click)="openPermissionsModal(role)">
+                <button class="btn-icon btn-icon--perms" title="Configurar permisos del rol" (click)="openPermissionsModal(role)">
                   <span class="material-icons">vpn_key</span>
                 </button>
                 <button class="btn-icon btn-icon--detail" title="Ver detalles" (click)="openViewModal(role)">
@@ -159,31 +160,31 @@
             <span class="app-detail-value">#{{ selectedRole.id }}</span>
           </div>
 
-          <!-- Permisos asignados en tabla role_permissions -->
+          <!-- Permisos asignados -->
           <div class="app-detail-item app-detail-item--full">
             <div class="role-perms-header">
               <span class="app-detail-label">Permisos Asignados ({{ getRolePermsCount(selectedRole.id) }})</span>
-              <button type="button" class="btn-link-action" (click)="closeModal(); openPermissionsModal(selectedRole)">
+              <button type="button" class="btn-link-action" (click)="openPermissionsFromDetail()">
                 <span class="material-icons" style="font-size: 16px;">tune</span>
                 Gestionar Permisos
               </button>
             </div>
             <div class="role-perms-tag-cloud" *ngIf="getRolePerms(selectedRole.id).length">
-              <span *ngFor="let p of getRolePerms(selectedRole.id)" class="perm-pill">
-                <span class="material-icons perm-pill__icon">lock</span>
-                <strong>{{ p.key }}</strong>
-                <span class="perm-pill__module">{{ p.module }}</span>
+              <span *ngFor="let p of getRolePerms(selectedRole.id)" class="perm-pill" [title]="p.description || p.key">
+                <span class="material-icons perm-pill__icon">check_circle</span>
+                <strong>{{ p.name }}</strong>
+                <span class="perm-pill__module">{{ getPermissionFriendlyModule(p.module) }}</span>
               </span>
             </div>
             <div *ngIf="!getRolePerms(selectedRole.id).length" class="empty-perms-alert">
               <span class="material-icons" style="font-size: 18px; color: #f59e0b;">info</span>
-              <span>Este rol no tiene permisos vinculados en <code>role_permissions</code>.</span>
+              <span>Este rol aún no tiene permisos asignados.</span>
             </div>
           </div>
 
           <div class="app-modal-actions" style="grid-column: 1 / -1;">
             <button type="button" class="app-btn app-btn--secondary" (click)="closeModal()">Cerrar</button>
-            <button type="button" class="app-btn app-btn--primary" (click)="closeModal(); openPermissionsModal(selectedRole)">
+            <button type="button" class="app-btn app-btn--primary" (click)="openPermissionsFromDetail()">
               <span class="material-icons" style="font-size: 18px;">vpn_key</span>
               Configurar Permisos
             </button>
@@ -229,7 +230,7 @@
     </div>
   </div>
 
-  <!-- MODAL DEDICADO: GESTIÓN INTERACTIVA DE ROLE_PERMISSIONS -->
+  <!-- MODAL DEDICADO: GESTIÓN DE PERMISOS DEL ROL -->
   <div *ngIf="isPermissionsModalOpen" class="app-modal-overlay" (click)="onPermissionsBackdropClick($event)">
     <div class="app-modal-dialog app-modal-dialog--wide" (click)="$event.stopPropagation()">
       <div class="app-modal-header">
@@ -239,10 +240,10 @@
           </div>
           <div>
             <h2 class="app-modal-title">
-              Permisos del Rol: <span style="color: #6366f1;">{{ roleForPermissions?.name }}</span>
+              ¿Qué puede hacer el rol <span style="color: #6366f1;">{{ roleForPermissions?.name }}</span>?
             </h2>
             <p class="app-modal-subtitle">
-              Activa o desactiva capacidades con los interruptores para sincronizar la tabla <code>role_permissions</code>
+              Activa los interruptores de los permisos que quieras conceder y presiona <strong>Guardar Permisos</strong>.
             </p>
           </div>
         </div>
@@ -252,6 +253,30 @@
       </div>
 
       <div class="app-modal-body">
+        <!-- Guía breve para nuevos usuarios -->
+        <div class="perm-guide-banner">
+          <span class="material-icons perm-guide-banner__icon">lightbulb</span>
+          <div class="perm-guide-banner__text">
+            <strong>Guía rápida:</strong> Los permisos se dividen en <strong>Generales del sistema</strong> (acceso a secciones como Usuarios, Roles o Recursos) y <strong>Por área / departamento</strong> (para administrar un área específica).
+          </div>
+        </div>
+
+        <!-- Filtros rápidos por categoría -->
+        <div class="perm-tabs">
+          <button type="button" class="perm-tab" [class.perm-tab--active]="permCategoryFilter === 'all'" (click)="permCategoryFilter = 'all'">
+            Todos ({{ allPermissions.length }})
+          </button>
+          <button type="button" class="perm-tab" [class.perm-tab--active]="permCategoryFilter === 'system'" (click)="permCategoryFilter = 'system'">
+            Generales del sistema
+          </button>
+          <button type="button" class="perm-tab" [class.perm-tab--active]="permCategoryFilter === 'area'" (click)="permCategoryFilter = 'area'">
+            Por área
+          </button>
+          <button type="button" class="perm-tab" [class.perm-tab--active]="permCategoryFilter === 'assigned'" (click)="permCategoryFilter = 'assigned'">
+            Solo permitidos ({{ selectedPermissionIds.size }})
+          </button>
+        </div>
+
         <!-- Barra de Filtros y Búsqueda de Permisos -->
         <div class="perm-filter-bar">
           <div class="perm-search-box">
@@ -259,14 +284,14 @@
             <input
               type="text"
               class="perm-search-input"
-              placeholder="Buscar por clave (ej: users.manage) o nombre..."
+              placeholder="Buscar por nombre, área o descripción..."
               [(ngModel)]="permSearch"
             />
           </div>
 
           <select class="perm-module-select" [(ngModel)]="permModuleFilter">
-            <option value="">Todos los módulos</option>
-            <option *ngFor="let mod of availableModules" [value]="mod">Módulo: {{ mod }}</option>
+            <option value="">Todas las secciones / áreas</option>
+            <option *ngFor="let mod of availableModules" [value]="mod">{{ getPermissionFriendlyModule(mod) }}</option>
           </select>
         </div>
 
@@ -274,61 +299,128 @@
         <div class="perm-summary-bar">
           <div class="perm-counter-badge">
             <span class="material-icons" style="font-size: 16px;">verified</span>
-            <span><strong>{{ selectedPermissionIds.size }}</strong> de {{ allPermissions.length }} permisos asignados</span>
+            <span><strong>{{ selectedPermissionIds.size }}</strong> de {{ allPermissions.length }} permisos activos</span>
+            <span *ngIf="hasPermissionChanges" class="perm-unsaved-badge">Cambios sin guardar</span>
           </div>
           <div class="perm-quick-actions">
             <button type="button" class="btn-quick" (click)="selectAllFiltered()">
               <span class="material-icons" style="font-size: 15px;">done_all</span>
-              Seleccionar todos
+              Activar visibles
             </button>
             <button type="button" class="btn-quick btn-quick--muted" (click)="deselectAllFiltered()">
               <span class="material-icons" style="font-size: 15px;">clear_all</span>
-              Limpiar selección
+              Desactivar visibles
             </button>
           </div>
         </div>
 
         <!-- Spinner de carga -->
         <div *ngIf="isLoadingPermissions" class="loading" style="padding: 30px;">
-          <div class="spinner"></div><span>Cargando matriz de permisos...</span>
+          <div class="spinner"></div><span>Cargando permisos del rol...</span>
         </div>
 
-        <!-- Lista de Tarjetas de Permisos con Switch Interactivo -->
-        <div *ngIf="!isLoadingPermissions" class="role-perms-grid">
-          <div
-            *ngFor="let p of filteredPermissions"
-            class="perm-card"
-            [class.perm-card--active]="isPermissionSelected(p.id)"
-            (click)="togglePermission(p.id)"
-          >
-            <div class="perm-card__info">
-              <div class="perm-card__top">
-                <span class="perm-card__module-chip">{{ p.module }}</span>
-                <span class="perm-card__key"><code>{{ p.key }}</code></span>
+        <!-- Lista Agrupada de Tarjetas de Permisos -->
+        <div *ngIf="!isLoadingPermissions" class="perm-sections-scroll">
+          <!-- Sección 1: Generales del sistema -->
+          <div *ngIf="filteredSystemPermissions.length > 0" class="perm-section">
+            <div class="perm-section__header">
+              <div class="perm-section__title-group">
+                <span class="material-icons perm-section__icon">admin_panel_settings</span>
+                <div>
+                  <h3 class="perm-section__title">Permisos generales del sistema</h3>
+                  <p class="perm-section__subtitle">Controlan el acceso a los módulos principales de la plataforma</p>
+                </div>
               </div>
-              <h4 class="perm-card__name">{{ p.name }}</h4>
-              <p class="perm-card__desc" *ngIf="p.description">{{ p.description }}</p>
+              <span class="perm-section__count">
+                {{ getSelectedCountIn(filteredSystemPermissions) }} / {{ filteredSystemPermissions.length }} activos
+              </span>
             </div>
 
-            <!-- Interruptor Booleano (Toggle Switch) -->
-            <label class="toggle-switch" (click)="$event.stopPropagation()">
-              <input
-                type="checkbox"
-                [checked]="isPermissionSelected(p.id)"
-                (change)="togglePermission(p.id)"
-              />
-              <span class="toggle-switch__slider"></span>
-            </label>
+            <div class="role-perms-grid">
+              <div
+                *ngFor="let p of filteredSystemPermissions"
+                class="perm-card"
+                [class.perm-card--active]="isPermissionSelected(p.id)"
+                (click)="togglePermission(p.id)"
+              >
+                <div class="perm-card__info">
+                  <div class="perm-card__top">
+                    <span class="perm-card__module-chip">{{ getPermissionFriendlyModule(p.module) }}</span>
+                    <span class="perm-card__status" [class.perm-card__status--on]="isPermissionSelected(p.id)">
+                      {{ isPermissionSelected(p.id) ? 'Permitido' : 'Sin acceso' }}
+                    </span>
+                  </div>
+                  <h4 class="perm-card__name">{{ p.name }}</h4>
+                  <p class="perm-card__desc" *ngIf="p.description">{{ p.description }}</p>
+                  <span class="perm-card__key"><code>{{ p.key }}</code></span>
+                </div>
+
+                <label class="toggle-switch" (click)="$event.stopPropagation()">
+                  <input
+                    type="checkbox"
+                    [checked]="isPermissionSelected(p.id)"
+                    (change)="togglePermission(p.id)"
+                  />
+                  <span class="toggle-switch__slider"></span>
+                </label>
+              </div>
+            </div>
+          </div>
+
+          <!-- Sección 2: Por área / departamento -->
+          <div *ngIf="filteredAreaPermissions.length > 0" class="perm-section">
+            <div class="perm-section__header">
+              <div class="perm-section__title-group">
+                <span class="material-icons perm-section__icon perm-section__icon--area">business</span>
+                <div>
+                  <h3 class="perm-section__title">Acceso por área / departamento</h3>
+                  <p class="perm-section__subtitle">Habilitan la administración de usuarios y recursos dentro de cada área</p>
+                </div>
+              </div>
+              <span class="perm-section__count">
+                {{ getSelectedCountIn(filteredAreaPermissions) }} / {{ filteredAreaPermissions.length }} activos
+              </span>
+            </div>
+
+            <div class="role-perms-grid">
+              <div
+                *ngFor="let p of filteredAreaPermissions"
+                class="perm-card"
+                [class.perm-card--active]="isPermissionSelected(p.id)"
+                (click)="togglePermission(p.id)"
+              >
+                <div class="perm-card__info">
+                  <div class="perm-card__top">
+                    <span class="perm-card__module-chip perm-card__module-chip--area">{{ p.module }}</span>
+                    <span class="perm-card__status" [class.perm-card__status--on]="isPermissionSelected(p.id)">
+                      {{ isPermissionSelected(p.id) ? 'Permitido' : 'Sin acceso' }}
+                    </span>
+                  </div>
+                  <h4 class="perm-card__name">{{ p.name }}</h4>
+                  <p class="perm-card__desc" *ngIf="p.description">{{ p.description }}</p>
+                  <span class="perm-card__key"><code>{{ p.key }}</code></span>
+                </div>
+
+                <label class="toggle-switch" (click)="$event.stopPropagation()">
+                  <input
+                    type="checkbox"
+                    [checked]="isPermissionSelected(p.id)"
+                    (change)="togglePermission(p.id)"
+                  />
+                  <span class="toggle-switch__slider"></span>
+                </label>
+              </div>
+            </div>
           </div>
 
           <div *ngIf="filteredPermissions.length === 0" class="no-perms-found">
             <span class="material-icons">search_off</span>
-            <span>No se encontraron permisos con ese criterio de búsqueda.</span>
+            <span>No se encontraron permisos con ese filtro.</span>
           </div>
         </div>
 
         <!-- Botones de Acción -->
-        <div class="app-modal-actions" style="margin-top: 24px;">
+        <div class="app-modal-actions" style="margin-top: 20px;">
           <button type="button" class="app-btn app-btn--secondary" (click)="closePermissionsModal()">
             Cancelar
           </button>
@@ -340,7 +432,7 @@
           >
             <span *ngIf="isSavingPermissions" class="spinner" style="width: 16px; height: 16px; border-width: 2px;"></span>
             <span class="material-icons" *ngIf="!isSavingPermissions" style="font-size: 18px;">save</span>
-            {{ isSavingPermissions ? 'Sincronizando role_permissions...' : 'Guardar Permisos (' + selectedPermissionIds.size + ')' }}
+            {{ isSavingPermissions ? 'Guardando permisos...' : 'Guardar Permisos (' + selectedPermissionIds.size + ')' }}
           </button>
         </div>
       </div>

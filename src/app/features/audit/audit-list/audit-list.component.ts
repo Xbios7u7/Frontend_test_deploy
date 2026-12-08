@@ -34,6 +34,7 @@ export default class AuditListComponent implements OnInit, OnDestroy {
   isExporting = false;
   isBulkDeleting = false;
   bulkDeleteProgress = '';
+  private cancelBulkDeleteFlag = false;
   isDeleting: Record<string, boolean> = {};
   alert: { type: 'success' | 'error'; message: string } | null = null;
 
@@ -401,13 +402,24 @@ export default class AuditListComponent implements OnInit, OnDestroy {
     }
   }
 
+  cancelBulkDelete(): void {
+    this.cancelBulkDeleteFlag = true;
+    this.bulkDeleteProgress = 'Deteniendo...';
+  }
+
+  private delay(ms: number): Promise<void> {
+    return new Promise((resolve) => setTimeout(resolve, ms));
+  }
+
   async deleteAllMatchingLogs(): Promise<void> {
     if (this.isBulkDeleting) return;
     this.isBulkDeleting = true;
+    this.cancelBulkDeleteFlag = false;
     this.bulkDeleteProgress = 'Calculando registros...';
 
     try {
-      const logsToDelete = await this.fetchAllMatchingLogs(20);
+      // Limitar a 100 registros por operación para no saturar el microservicio ni generar 503
+      const logsToDelete = (await this.fetchAllMatchingLogs(1)).slice(0, 100);
       if (logsToDelete.length === 0) {
         this.showAlert('error', 'No hay registros para eliminar.');
         this.isBulkDeleting = false;
@@ -416,11 +428,11 @@ export default class AuditListComponent implements OnInit, OnDestroy {
       }
 
       const scopeText = this.hasActiveFilters
-        ? `los ${logsToDelete.length} registros filtrados actualmente`
-        : `TODOS los registros cargados (${logsToDelete.length} registros)`;
+        ? `hasta ${logsToDelete.length} registros filtrados`
+        : `un lote de ${logsToDelete.length} registros de auditoría`;
 
       const confirmed = confirm(
-        `¿Estás seguro de que deseas eliminar ${scopeText} para liberar espacio?\n\nRecomendación: Descarga primero el respaldo en Excel antes de continuar.`
+        `¿Estás seguro de que deseas eliminar ${scopeText}?\n\nNota: Se eliminan en lotes controlados (máx. 100 por operación) para evitar saturar el servidor.\nRecomendación: Descarga primero el respaldo en Excel.`
       );
 
       if (!confirmed) {
@@ -431,31 +443,87 @@ export default class AuditListComponent implements OnInit, OnDestroy {
 
       const areaId = this.authService.userAreaId();
       let deletedCount = 0;
-      const batchSize = 8;
+      let failedCount = 0;
+      let consecutiveFailures = 0;
+      let abortedByServerError = false;
+      const batchSize = 2;
 
       for (let i = 0; i < logsToDelete.length; i += batchSize) {
+        if (this.cancelBulkDeleteFlag) break;
+
         const batch = logsToDelete.slice(i, i + batchSize);
         this.bulkDeleteProgress = `Eliminando ${Math.min(i + batch.length, logsToDelete.length)} / ${logsToDelete.length}...`;
 
-        await Promise.allSettled(
-          batch.map((item) => {
-            const req$ = this.isAreaScoped && areaId
-              ? this.auditService.removeByArea(areaId, item.id)
-              : this.auditService.remove(item.id);
-            return firstValueFrom(req$).then(() => {
-              deletedCount++;
-            });
+        const results = await Promise.all(
+          batch.map(async (item) => {
+            const callDelete = () => {
+              const req$ = this.isAreaScoped && areaId
+                ? this.auditService.removeByArea(areaId, item.id)
+                : this.auditService.remove(item.id);
+              return firstValueFrom(req$);
+            };
+
+            try {
+              await callDelete();
+              return true;
+            } catch (err: any) {
+              // 1 reintento breve si el servidor devolvió 503 o 429
+              if (err?.status === 503 || err?.status === 429) {
+                await this.delay(700);
+                try {
+                  await callDelete();
+                  return true;
+                } catch {
+                  return false;
+                }
+              }
+              return false;
+            }
           })
         );
+
+        for (const ok of results) {
+          if (ok) {
+            deletedCount++;
+            consecutiveFailures = 0;
+          } else {
+            failedCount++;
+            consecutiveFailures++;
+          }
+        }
+
+        if (consecutiveFailures >= 4) {
+          abortedByServerError = true;
+          break;
+        }
+
+        if (i + batchSize < logsToDelete.length) {
+          await this.delay(150);
+        }
       }
 
       this.page = 1;
-      this.showAlert('success', `Se eliminaron ${deletedCount} registros de auditoría correctamente.`);
+      if (abortedByServerError && deletedCount === 0) {
+        this.showAlert(
+          'error',
+          'No se pudo eliminar: el servicio de auditoría respondió 503 (saturado o reiniciando). Intenta de nuevo en unos segundos.'
+        );
+      } else if (abortedByServerError || failedCount > 0) {
+        this.showAlert(
+          'error',
+          `Se eliminaron ${deletedCount} registros y fallaron ${failedCount} (se detuvo para evitar saturar el servidor).`
+        );
+      } else if (this.cancelBulkDeleteFlag) {
+        this.showAlert('success', `Eliminación detenida. Se eliminaron ${deletedCount} registros.`);
+      } else {
+        this.showAlert('success', `Se eliminaron ${deletedCount} registros de auditoría correctamente.`);
+      }
       this.loadData();
     } catch {
       this.showAlert('error', 'Error durante la eliminación masiva de registros.');
     } finally {
       this.isBulkDeleting = false;
+      this.cancelBulkDeleteFlag = false;
       this.bulkDeleteProgress = '';
     }
   }

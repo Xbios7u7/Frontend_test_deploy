@@ -41,4 +41,15 @@ describe('RoleListComponent', () => {
     expect(component.roles[0].name).toBe('superadministrador');
     expect(component.allPermissions.length).toBe(1);
   });
+
+  it('should open permissions modal cleanly from role detail modal', () => {
+    component.openViewModal(component.roles[0]);
+    expect(component.isModalOpen).toBeTrue();
+    expect(component.selectedRole).toBe(component.roles[0]);
+
+    component.openPermissionsFromDetail();
+    expect(component.isModalOpen).toBeFalse();
+    expect(component.isPermissionsModalOpen).toBeTrue();
+    expect(component.roleForPermissions?.id).toBe(1);
+  });
 });

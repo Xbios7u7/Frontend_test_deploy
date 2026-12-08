@@ -65,6 +65,11 @@
   color: #0284c7;
   border: 1px solid rgba(14, 165, 233, 0.3);
 }
+.role-system-badge--operator {
+  background: rgba(249, 115, 22, 0.15);
+  color: #ea580c;
+  border: 1px solid rgba(249, 115, 22, 0.35);
+}
 
 /* ─── Perms Badge Button in Table ─── */
 .perms-badge-btn {
@@ -160,6 +165,120 @@
 }
 
 /* ─── Modal de Gestión de Permisos ─── */
+.perm-guide-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 14px;
+  margin-bottom: 14px;
+  border-radius: 10px;
+  background: rgba(99, 102, 241, 0.06);
+  border: 1px solid rgba(99, 102, 241, 0.2);
+  color: #334155;
+  font-size: 0.82rem;
+  line-height: 1.4;
+}
+.perm-guide-banner__icon {
+  color: #6366f1;
+  font-size: 19px;
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+.perm-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+.perm-tab {
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  color: #475569;
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+.perm-tab:hover {
+  border-color: #818cf8;
+  color: #4f46e5;
+}
+.perm-tab--active {
+  background: #6366f1;
+  border-color: #6366f1;
+  color: #ffffff;
+}
+.perm-tab--active:hover {
+  color: #ffffff;
+}
+.perm-unsaved-badge {
+  margin-left: 6px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(245, 158, 11, 0.14);
+  color: #b45309;
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+.perm-sections-scroll {
+  max-height: 390px;
+  overflow-y: auto;
+  padding-right: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.perm-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.perm-section__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid #e2e8f0;
+  flex-wrap: wrap;
+}
+.perm-section__title-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.perm-section__icon {
+  font-size: 20px;
+  color: #6366f1;
+  background: rgba(99, 102, 241, 0.1);
+  padding: 5px;
+  border-radius: 8px;
+}
+.perm-section__icon--area {
+  color: #0284c7;
+  background: rgba(14, 165, 233, 0.12);
+}
+.perm-section__title {
+  margin: 0;
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: #0f172a;
+}
+.perm-section__subtitle {
+  margin: 1px 0 0;
+  font-size: 0.75rem;
+  color: #64748b;
+}
+.perm-section__count {
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: #475569;
+  background: #f1f5f9;
+  padding: 3px 9px;
+  border-radius: 999px;
+}
 .perm-filter-bar {
   display: flex;
   gap: 12px;
@@ -242,10 +361,7 @@
 .role-perms-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
-  gap: 12px;
-  max-height: 400px;
-  overflow-y: auto;
-  padding-right: 4px;
+  gap: 10px;
 }
 .perm-card {
   display: flex;
@@ -266,24 +382,44 @@
 }
 .perm-card--active {
   border-color: #818cf8;
-  background: rgba(99, 102, 241, 0.03);
+  background: rgba(99, 102, 241, 0.04);
 }
 .perm-card__info { flex: 1; min-width: 0; }
-.perm-card__top { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; flex-wrap: wrap; }
+.perm-card__top { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 5px; flex-wrap: wrap; }
 .perm-card__module-chip {
-  font-size: 0.7rem;
+  font-size: 0.68rem;
   font-weight: 700;
-  padding: 2px 6px;
-  border-radius: 4px;
+  padding: 2px 7px;
+  border-radius: 5px;
   background: #e0e7ff;
   color: #3730a3;
   text-transform: uppercase;
 }
-.perm-card__key code {
-  font-size: 0.75rem;
-  color: #64748b;
+.perm-card__module-chip--area {
+  background: #e0f2fe;
+  color: #0369a1;
+}
+.perm-card__status {
+  font-size: 0.7rem;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 999px;
   background: #f1f5f9;
-  padding: 2px 5px;
+  color: #64748b;
+}
+.perm-card__status--on {
+  background: rgba(34, 197, 94, 0.14);
+  color: #15803d;
+}
+.perm-card__key {
+  display: inline-block;
+  margin-top: 6px;
+}
+.perm-card__key code {
+  font-size: 0.7rem;
+  color: #94a3b8;
+  background: #f8fafc;
+  padding: 1px 5px;
   border-radius: 4px;
 }
 .perm-card__name {

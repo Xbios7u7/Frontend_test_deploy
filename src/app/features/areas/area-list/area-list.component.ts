@@ -258,15 +258,25 @@ export default class AreaListComponent implements OnInit, OnDestroy {
         delete this.isDeleting[area.id];
         this.showAlert('success', 'Área eliminada correctamente.');
       },
-      error: () => {
+      error: (err) => {
         delete this.isDeleting[area.id];
-        this.showAlert('error', 'No se pudo eliminar el área.');
+        if (err?.status === 409) {
+          this.showAlert(
+            'error',
+            `No se puede eliminar el área "${area.name}" porque todavía tiene recursos asociados. Elimina o mueve esos recursos primero.`
+          );
+        } else {
+          this.showAlert('error', err?.error?.message || 'No se pudo eliminar el área.');
+        }
       },
     });
   }
 
   goToPage(p: number): void { if (p < 1 || p > this.totalPages) return; this.page = p; this.loadData(); }
   get pages(): number[] { return Array.from({ length: this.totalPages }, (_, i) => i + 1); }
-  showAlert(type: 'success' | 'error', message: string): void { this.alert = { type, message }; setTimeout(() => (this.alert = null), 3500); }
+  showAlert(type: 'success' | 'error', message: string): void {
+    this.alert = { type, message };
+    setTimeout(() => (this.alert = null), type === 'error' ? 6000 : 3500);
+  }
   trackById(_: number, area: Area): string { return area.id; }
 }

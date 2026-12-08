@@ -33,16 +33,42 @@ export default class RoleListComponent implements OnInit, OnDestroy {
   roleForm!: FormGroup;
   isSaving = false;
 
-  /* ─── gestión de role_permissions ─── */
+  /* ─── gestión de permisos del rol ─── */
   allPermissions: Permission[] = [];
   permissionsByRole: Record<number, Permission[]> = {};
   isPermissionsModalOpen = false;
   roleForPermissions: Role | null = null;
   selectedPermissionIds = new Set<number>();
+  private initialPermissionIds = new Set<number>();
   isSavingPermissions = false;
   isLoadingPermissions = false;
   permSearch = '';
   permModuleFilter = '';
+  permCategoryFilter: 'all' | 'system' | 'area' | 'assigned' = 'all';
+
+  private readonly systemModules = new Set([
+    'users',
+    'roles',
+    'permissions',
+    'areas',
+    'resources',
+    'audit',
+    'auth',
+    'system',
+    'dashboard',
+  ]);
+
+  private readonly moduleLabels: Record<string, string> = {
+    users: 'Usuarios',
+    roles: 'Roles',
+    permissions: 'Permisos',
+    areas: 'Áreas',
+    resources: 'Recursos',
+    audit: 'Auditoría',
+    auth: 'Autenticación',
+    system: 'Sistema',
+    dashboard: 'Panel principal',
+  };
 
   page = 1;
   limit = 20;
@@ -195,21 +221,35 @@ export default class RoleListComponent implements OnInit, OnDestroy {
     return this.permissionsByRole[roleId] || [];
   }
 
-  /* ─── modal de gestión de role_permissions ─── */
+  openPermissionsFromDetail(): void {
+    const role = this.selectedRole;
+    this.closeModal();
+    if (role) {
+      this.openPermissionsModal(role);
+    }
+  }
 
-  openPermissionsModal(role: Role): void {
+  /* ─── modal de gestión de permisos del rol ─── */
+
+  openPermissionsModal(role: Role | null | undefined): void {
+    if (!role) return;
     this.roleForPermissions = role;
     this.selectedPermissionIds.clear();
+    this.initialPermissionIds.clear();
     this.isLoadingPermissions = true;
     this.isPermissionsModalOpen = true;
     this.permSearch = '';
     this.permModuleFilter = '';
+    this.permCategoryFilter = 'all';
 
     this.rolesService.getPermissions(role.id).subscribe({
       next: (perms: any) => {
         const list: Permission[] = Array.isArray(perms) ? perms : (perms?.permissions || []);
         this.permissionsByRole[role.id] = list;
-        list.forEach((p) => this.selectedPermissionIds.add(p.id));
+        list.forEach((p) => {
+          this.selectedPermissionIds.add(p.id);
+          this.initialPermissionIds.add(p.id);
+        });
         this.isLoadingPermissions = false;
       },
       error: () => {
@@ -223,6 +263,7 @@ export default class RoleListComponent implements OnInit, OnDestroy {
     this.isPermissionsModalOpen = false;
     this.roleForPermissions = null;
     this.selectedPermissionIds.clear();
+    this.initialPermissionIds.clear();
   }
 
   onPermissionsBackdropClick(event: MouseEvent): void {
@@ -263,13 +304,30 @@ export default class RoleListComponent implements OnInit, OnDestroy {
         const count = ids.length;
         const roleName = this.roleForPermissions?.name;
         this.closePermissionsModal();
-        this.showAlert('success', `Permisos de "${roleName}" guardados exitosamente (${count} permisos vinculados en role_permissions).`);
+        this.showAlert('success', `Permisos de "${roleName}" guardados correctamente (${count} permisos activos).`);
       },
       error: (err) => {
         this.isSavingPermissions = false;
         this.showAlert('error', err.error?.message || 'Error al guardar permisos del rol.');
       },
     });
+  }
+
+  isSystemPermission(p: Permission): boolean {
+    return this.systemModules.has((p.module || '').trim().toLowerCase());
+  }
+
+  getPermissionFriendlyModule(module: string): string {
+    const key = (module || '').trim().toLowerCase();
+    return this.moduleLabels[key] || module;
+  }
+
+  get hasPermissionChanges(): boolean {
+    if (this.selectedPermissionIds.size !== this.initialPermissionIds.size) return true;
+    for (const id of this.selectedPermissionIds) {
+      if (!this.initialPermissionIds.has(id)) return true;
+    }
+    return false;
   }
 
   get availableModules(): string[] {
@@ -280,13 +338,33 @@ export default class RoleListComponent implements OnInit, OnDestroy {
   get filteredPermissions(): Permission[] {
     return this.allPermissions.filter((p) => {
       const term = this.permSearch.toLowerCase().trim();
+      const friendlyModule = this.getPermissionFriendlyModule(p.module).toLowerCase();
       const matchesSearch = !term ||
         p.name.toLowerCase().includes(term) ||
+        (p.description || '').toLowerCase().includes(term) ||
         p.key.toLowerCase().includes(term) ||
-        p.module.toLowerCase().includes(term);
+        p.module.toLowerCase().includes(term) ||
+        friendlyModule.includes(term);
       const matchesModule = !this.permModuleFilter || p.module === this.permModuleFilter;
-      return matchesSearch && matchesModule;
+      const matchesCategory =
+        this.permCategoryFilter === 'all' ||
+        (this.permCategoryFilter === 'system' && this.isSystemPermission(p)) ||
+        (this.permCategoryFilter === 'area' && !this.isSystemPermission(p)) ||
+        (this.permCategoryFilter === 'assigned' && this.selectedPermissionIds.has(p.id));
+      return matchesSearch && matchesModule && matchesCategory;
     });
+  }
+
+  get filteredSystemPermissions(): Permission[] {
+    return this.filteredPermissions.filter((p) => this.isSystemPermission(p));
+  }
+
+  get filteredAreaPermissions(): Permission[] {
+    return this.filteredPermissions.filter((p) => !this.isSystemPermission(p));
+  }
+
+  getSelectedCountIn(list: Permission[]): number {
+    return list.filter((p) => this.selectedPermissionIds.has(p.id)).length;
   }
 
   onSearch(term: string): void { this.searchInput$.next(term); }
@@ -335,9 +413,16 @@ export default class RoleListComponent implements OnInit, OnDestroy {
         delete this.isDeleting[role.id];
         this.showAlert('success', 'Rol eliminado correctamente.');
       },
-      error: () => {
+      error: (err) => {
         delete this.isDeleting[role.id];
-        this.showAlert('error', 'No se pudo eliminar el rol.');
+        if (err?.status === 409) {
+          this.showAlert(
+            'error',
+            `No se puede eliminar el rol "${role.name}" porque tiene usuarios asignados. Cambia el rol de esos usuarios primero.`
+          );
+        } else {
+          this.showAlert('error', err?.error?.message || 'No se pudo eliminar el rol.');
+        }
       },
     });
   }
@@ -347,7 +432,7 @@ export default class RoleListComponent implements OnInit, OnDestroy {
 
   showAlert(type: 'success' | 'error', message: string): void {
     this.alert = { type, message };
-    setTimeout(() => (this.alert = null), 3500);
+    setTimeout(() => (this.alert = null), type === 'error' ? 6000 : 3500);
   }
 
   trackById(_: number, role: Role): number { return role.id; }
