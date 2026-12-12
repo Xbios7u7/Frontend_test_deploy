@@ -9,6 +9,16 @@ import { AreasService, Area } from '../../areas/services/areas.service';
 import { StatusBadgeComponent } from '../../../shared/components/status-badge/status-badge.component';
 import { PageHeaderComponent } from '../../../shared/components/page-header/page-header.component';
 
+export type PermissionAccessKind = 'area_admin' | 'area_operator' | 'viewer' | 'system_admin';
+
+export interface PermissionKindMeta {
+  kind: PermissionAccessKind;
+  label: string;
+  shortDesc: string;
+  icon: string;
+  badgeClass: string;
+}
+
 @Component({
   selector: 'app-permission-list',
   standalone: true,
@@ -33,6 +43,8 @@ export default class PermissionListComponent implements OnInit, OnDestroy {
   selectedPermission: Permission | null = null;
   permissionForm!: FormGroup;
   isSaving = false;
+  selectedPreset: PermissionAccessKind = 'area_admin';
+  selectedTarget = '';
 
   page = 1;
   limit = 20;
@@ -42,8 +54,61 @@ export default class PermissionListComponent implements OnInit, OnDestroy {
   searchTerm = '';
   filterModule = '';
   filterActive: boolean | undefined = undefined;
+  filterKind: '' | PermissionAccessKind = '';
   private searchInput$ = new Subject<string>();
   private destroy$ = new Subject<void>();
+
+  readonly systemModulesList = [
+    { value: 'users', label: 'Usuarios (users)' },
+    { value: 'roles', label: 'Roles (roles)' },
+    { value: 'permissions', label: 'Permisos (permissions)' },
+    { value: 'areas', label: 'Áreas (areas)' },
+    { value: 'resources', label: 'Recursos (resources)' },
+    { value: 'audit', label: 'Auditoría (audit)' },
+  ];
+
+  private readonly systemModuleKeys = new Set([
+    'users',
+    'roles',
+    'permissions',
+    'areas',
+    'resources',
+    'audit',
+    'auth',
+    'system',
+    'dashboard',
+  ]);
+
+  readonly permissionPresets: { kind: PermissionAccessKind; label: string; desc: string; icon: string; example: string }[] = [
+    {
+      kind: 'area_admin',
+      label: 'Admin de Área',
+      desc: 'Gestiona usuarios, recursos y auditoría de un área',
+      icon: 'admin_panel_settings',
+      example: 'ej: finanzas.manage',
+    },
+    {
+      kind: 'area_operator',
+      label: 'Operador / Usuario de Área',
+      desc: 'Sube y administra recursos diarios de su área',
+      icon: 'person',
+      example: 'ej: finanzas.user_area',
+    },
+    {
+      kind: 'viewer',
+      label: 'Solo Lectura / Consulta',
+      desc: 'Solo puede ver y descargar documentos o recursos',
+      icon: 'visibility',
+      example: 'ej: resources.user_view',
+    },
+    {
+      kind: 'system_admin',
+      label: 'Admin Global / Sistema',
+      desc: 'Control general de usuarios, roles, áreas o auditoría',
+      icon: 'shield',
+      example: 'ej: users.manage',
+    },
+  ];
 
   constructor(private permissionsService: PermissionsService, private router: Router) {}
 
@@ -67,26 +132,157 @@ export default class PermissionListComponent implements OnInit, OnDestroy {
 
   private buildForm(): void {
     this.permissionForm = this.fb.group({
-      key:    ['', [Validators.required, Validators.pattern(/^[a-z]+(\.[a-z]+)+$/)]],
-      name:   ['', [Validators.required, Validators.minLength(3)]],
-      module: ['', Validators.required],
+      key:         ['', [Validators.required, Validators.pattern(/^[a-z0-9_]+(\.[a-z0-9_]+)+$/)]],
+      name:        ['', [Validators.required, Validators.minLength(3)]],
+      module:      ['', Validators.required],
+      description: [''],
     });
+  }
+
+  private slugify(text: string): string {
+    return text
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-z0-9]+/g, '_')
+      .replace(/^_+|_+$/g, '');
+  }
+
+  getPermissionKind(perm: Permission): PermissionKindMeta {
+    const key = (perm.key || '').toLowerCase();
+    const mod = (perm.module || '').trim().toLowerCase();
+    const isSystemMod = this.systemModuleKeys.has(mod);
+
+    if (
+      key.includes('.read') ||
+      key.includes('.view') ||
+      key.includes('user_view') ||
+      key.includes('.list') ||
+      key.includes('.consult')
+    ) {
+      return {
+        kind: 'viewer',
+        label: 'Solo Lectura',
+        shortDesc: 'Permite únicamente ver y consultar información sin modificar.',
+        icon: 'visibility',
+        badgeClass: 'kind-badge--viewer',
+      };
+    }
+
+    if (
+      key.includes('user_area') ||
+      key.includes('.operate') ||
+      key.includes('.operator') ||
+      key.includes('.upload') ||
+      key.includes('.write') ||
+      key.includes('.create')
+    ) {
+      return {
+        kind: 'area_operator',
+        label: 'Operador / Área',
+        shortDesc: 'Permite operar y cargar recursos dentro del área asignada.',
+        icon: 'person',
+        badgeClass: 'kind-badge--operator',
+      };
+    }
+
+    if (!isSystemMod) {
+      return {
+        kind: 'area_admin',
+        label: 'Admin de Área',
+        shortDesc: 'Habilita la administración completa del departamento o área.',
+        icon: 'admin_panel_settings',
+        badgeClass: 'kind-badge--area-admin',
+      };
+    }
+
+    return {
+      kind: 'system_admin',
+      label: 'Sistema Global',
+      shortDesc: 'Otorga control administrativo sobre un módulo global de SGAR.',
+      icon: 'shield',
+      badgeClass: 'kind-badge--system',
+    };
+  }
+
+  get displayedPermissions(): Permission[] {
+    if (!this.filterKind) return this.permissions;
+    return this.permissions.filter((p) => this.getPermissionKind(p).kind === this.filterKind);
+  }
+
+  countByKind(kind: PermissionAccessKind): number {
+    return this.permissions.filter((p) => this.getPermissionKind(p).kind === kind).length;
+  }
+
+  selectPreset(kind: PermissionAccessKind): void {
+    this.selectedPreset = kind;
+    if (this.selectedTarget) {
+      this.applyTemplateFromTarget(this.selectedTarget);
+    }
+  }
+
+  onTargetSelected(target: string): void {
+    this.selectedTarget = target;
+    if (target) {
+      this.applyTemplateFromTarget(target);
+    }
+  }
+
+  private applyTemplateFromTarget(target: string): void {
+    const slug = this.slugify(target);
+    const sysMod = this.systemModulesList.find((m) => m.value === target);
+    const friendlyTarget = sysMod ? sysMod.label.split(' (')[0] : target;
+
+    if (this.selectedPreset === 'area_admin') {
+      this.permissionForm.patchValue({
+        key: `${slug}.manage`,
+        name: `Administración ${friendlyTarget}`,
+        module: target,
+        description: `Permiso de Administrador de Área para gestionar usuarios, recursos y auditoría de ${friendlyTarget}.`,
+      });
+    } else if (this.selectedPreset === 'area_operator') {
+      this.permissionForm.patchValue({
+        key: `${slug}.user_area`,
+        name: `Operador de ${friendlyTarget}`,
+        module: target,
+        description: `Permiso de Usuario / Operador para crear, subir y gestionar recursos en ${friendlyTarget}.`,
+      });
+    } else if (this.selectedPreset === 'viewer') {
+      this.permissionForm.patchValue({
+        key: `${slug}.user_view`,
+        name: `Solo Lectura en ${friendlyTarget}`,
+        module: target,
+        description: `Permiso de solo consulta para ver y descargar documentos o recursos de ${friendlyTarget} sin editar.`,
+      });
+    } else {
+      this.permissionForm.patchValue({
+        key: `${slug}.manage`,
+        name: `Gestión de ${friendlyTarget}`,
+        module: target,
+        description: `Control administrativo global sobre el módulo ${friendlyTarget}.`,
+      });
+    }
   }
 
   openCreateModal(): void {
     this.modalMode = 'create';
     this.selectedPermission = null;
-    this.permissionForm.reset({ key: '', name: '', module: '' });
+    this.selectedPreset = 'area_admin';
+    this.selectedTarget = '';
+    this.permissionForm.reset({ key: '', name: '', module: '', description: '' });
     this.isModalOpen = true;
   }
 
   openEditModal(perm: Permission): void {
     this.modalMode = 'edit';
     this.selectedPermission = perm;
+    this.selectedPreset = this.getPermissionKind(perm).kind;
+    this.selectedTarget = perm.module;
     this.permissionForm.patchValue({
       key: perm.key,
       name: perm.name,
       module: perm.module,
+      description: perm.description ?? '',
     });
     this.isModalOpen = true;
   }
@@ -114,11 +310,12 @@ export default class PermissionListComponent implements OnInit, OnDestroy {
       return;
     }
     this.isSaving = true;
-    const { key, name, module } = this.permissionForm.getRawValue();
+    const { key, name, module, description } = this.permissionForm.getRawValue();
+    const payload = { key, name, module, description: description?.trim() || null };
 
     const request$ = this.modalMode === 'edit' && this.selectedPermission
-      ? this.permissionsService.update(this.selectedPermission.id, { key, name, module } as UpdatePermissionDto)
-      : this.permissionsService.create({ key, name, module } as CreatePermissionDto);
+      ? this.permissionsService.update(this.selectedPermission.id, payload as UpdatePermissionDto)
+      : this.permissionsService.create(payload as CreatePermissionDto);
 
     request$.subscribe({
       next: () => {
@@ -144,7 +341,7 @@ export default class PermissionListComponent implements OnInit, OnDestroy {
     if (!c?.errors) return '';
     if (c.errors['required']) return 'Campo requerido.';
     if (c.errors['minlength']) return `Mínimo ${c.errors['minlength'].requiredLength} caracteres.`;
-    if (c.errors['pattern']) return 'Formato: modulo.accion (ej: users.read)';
+    if (c.errors['pattern']) return 'Formato: modulo.accion usando minúsculas, números o _ (ej: finanzas.user_area)';
     return 'Campo inválido.';
   }
 

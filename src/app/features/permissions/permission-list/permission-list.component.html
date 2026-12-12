@@ -4,8 +4,31 @@
     {{ alert.message }}
   </div>
 
-  <app-page-header title="Permisos" subtitle="Gestión de permisos del sistema"
+  <app-page-header title="Permisos" subtitle="Define y clasifica qué nivel de acceso otorga cada permiso en el sistema"
     buttonLabel="Nuevo Permiso" buttonIcon="add" (buttonClick)="openCreateModal()" />
+
+  <!-- Filtros rápidos por tipo de acceso -->
+  <div class="kind-tabs">
+    <button type="button" class="kind-tab" [class.kind-tab--active]="filterKind === ''" (click)="filterKind = ''">
+      Todos ({{ permissions.length }})
+    </button>
+    <button type="button" class="kind-tab kind-tab--area-admin" [class.kind-tab--active]="filterKind === 'area_admin'" (click)="filterKind = 'area_admin'">
+      <span class="material-icons">admin_panel_settings</span>
+      Admin de Área ({{ countByKind('area_admin') }})
+    </button>
+    <button type="button" class="kind-tab kind-tab--operator" [class.kind-tab--active]="filterKind === 'area_operator'" (click)="filterKind = 'area_operator'">
+      <span class="material-icons">person</span>
+      Operador / Área ({{ countByKind('area_operator') }})
+    </button>
+    <button type="button" class="kind-tab kind-tab--viewer" [class.kind-tab--active]="filterKind === 'viewer'" (click)="filterKind = 'viewer'">
+      <span class="material-icons">visibility</span>
+      Solo Lectura ({{ countByKind('viewer') }})
+    </button>
+    <button type="button" class="kind-tab kind-tab--system" [class.kind-tab--active]="filterKind === 'system_admin'" (click)="filterKind = 'system_admin'">
+      <span class="material-icons">shield</span>
+      Sistema Global ({{ countByKind('system_admin') }})
+    </button>
+  </div>
 
   <div class="filters">
     <div class="search-box">
@@ -26,12 +49,29 @@
     <div *ngIf="!isLoading" class="table-wrapper">
       <table class="data-table">
         <thead>
-          <tr><th>Clave</th><th>Nombre</th><th>Módulo</th><th>Estado</th><th>Acciones</th></tr>
+          <tr>
+            <th>Permiso</th>
+            <th>Tipo / Nivel de Acceso</th>
+            <th>Módulo / Área</th>
+            <th>Estado</th>
+            <th>Acciones</th>
+          </tr>
         </thead>
         <tbody>
-          <tr *ngFor="let perm of permissions; trackBy: trackById">
-            <td><code class="key-chip">{{ perm.key }}</code></td>
-            <td><strong>{{ perm.name }}</strong></td>
+          <tr *ngFor="let perm of displayedPermissions; trackBy: trackById">
+            <td>
+              <div class="perm-name-cell">
+                <strong>{{ perm.name }}</strong>
+                <span class="perm-desc-inline" *ngIf="perm.description">{{ perm.description }}</span>
+                <code class="key-chip">{{ perm.key }}</code>
+              </div>
+            </td>
+            <td>
+              <span class="kind-badge" [ngClass]="getPermissionKind(perm).badgeClass" [title]="getPermissionKind(perm).shortDesc">
+                <span class="material-icons">{{ getPermissionKind(perm).icon }}</span>
+                {{ getPermissionKind(perm).label }}
+              </span>
+            </td>
             <td><span class="module-chip">{{ perm.module }}</span></td>
             <td><app-status-badge [isActive]="perm.isActive" /></td>
             <td>
@@ -52,8 +92,8 @@
               </div>
             </td>
           </tr>
-          <tr *ngIf="permissions.length === 0">
-            <td colspan="5" class="no-data"><span class="material-icons">lock_open</span><span>No se encontraron permisos</span></td>
+          <tr *ngIf="displayedPermissions.length === 0">
+            <td colspan="5" class="no-data"><span class="material-icons">lock_open</span><span>No se encontraron permisos con este filtro</span></td>
           </tr>
         </tbody>
       </table>
@@ -70,7 +110,7 @@
 
   <!-- Modal emergente para Ver, Crear y Editar Permiso -->
   <div *ngIf="isModalOpen" class="app-modal-overlay" (click)="onBackdropClick($event)">
-    <div class="app-modal-dialog" (click)="$event.stopPropagation()">
+    <div class="app-modal-dialog" [class.app-modal-dialog--wide]="modalMode !== 'view'" (click)="$event.stopPropagation()">
       <div class="app-modal-header">
         <div class="app-modal-title-group">
           <div class="app-modal-icon-badge">
@@ -83,7 +123,7 @@
               {{ modalMode === 'view' ? 'Detalle de Permiso' : (modalMode === 'edit' ? 'Editar Permiso' : 'Nuevo Permiso') }}
             </h2>
             <p class="app-modal-subtitle">
-              {{ modalMode === 'view' ? selectedPermission?.key : (modalMode === 'edit' ? 'Modifica los datos del permiso' : 'Registra una nueva clave de permiso en el sistema') }}
+              {{ modalMode === 'view' ? selectedPermission?.name : (modalMode === 'edit' ? 'Modifica el nivel de acceso y los datos del permiso' : 'Elige un tipo de acceso y el área o módulo para generarlo fácilmente') }}
             </p>
           </div>
         </div>
@@ -95,17 +135,31 @@
       <div class="app-modal-body">
         <!-- MODO DETALLE / VIEW -->
         <div *ngIf="modalMode === 'view' && selectedPermission" class="app-detail-grid">
-          <div class="app-detail-item">
-            <span class="app-detail-label">Clave</span>
-            <span class="app-detail-value"><code>{{ selectedPermission.key }}</code></span>
+          <div class="app-detail-item app-detail-item--full">
+            <span class="app-detail-label">Tipo / Nivel de Acceso</span>
+            <span class="app-detail-value">
+              <span class="kind-badge" [ngClass]="getPermissionKind(selectedPermission).badgeClass">
+                <span class="material-icons">{{ getPermissionKind(selectedPermission).icon }}</span>
+                {{ getPermissionKind(selectedPermission).label }}
+              </span>
+              <span class="detail-kind-hint">{{ getPermissionKind(selectedPermission).shortDesc }}</span>
+            </span>
           </div>
           <div class="app-detail-item">
-            <span class="app-detail-label">Módulo</span>
-            <span class="app-detail-value">{{ selectedPermission.module }}</span>
+            <span class="app-detail-label">Clave Técnica</span>
+            <span class="app-detail-value"><code class="key-chip">{{ selectedPermission.key }}</code></span>
+          </div>
+          <div class="app-detail-item">
+            <span class="app-detail-label">Módulo / Área</span>
+            <span class="app-detail-value"><span class="module-chip">{{ selectedPermission.module }}</span></span>
           </div>
           <div class="app-detail-item app-detail-item--full">
-            <span class="app-detail-label">Nombre / Descripción</span>
+            <span class="app-detail-label">Nombre</span>
             <span class="app-detail-value">{{ selectedPermission.name }}</span>
+          </div>
+          <div class="app-detail-item app-detail-item--full">
+            <span class="app-detail-label">Descripción</span>
+            <span class="app-detail-value">{{ selectedPermission.description || 'Sin descripción registrada.' }}</span>
           </div>
           <div class="app-detail-item">
             <span class="app-detail-label">Estado</span>
@@ -129,56 +183,104 @@
 
         <!-- MODO FORMULARIO / CREATE & EDIT -->
         <form *ngIf="modalMode !== 'view'" [formGroup]="permissionForm" (ngSubmit)="savePermissionModal()" novalidate>
+          <!-- Paso 1: Asistente de Tipo de Permiso -->
+          <div class="preset-section">
+            <label class="field__label">1. ¿Qué tipo de acceso dará este permiso?</label>
+            <div class="preset-grid">
+              <button
+                *ngFor="let preset of permissionPresets"
+                type="button"
+                class="preset-card"
+                [class.preset-card--active]="selectedPreset === preset.kind"
+                (click)="selectPreset(preset.kind)"
+              >
+                <span class="material-icons preset-card__icon">{{ preset.icon }}</span>
+                <div class="preset-card__body">
+                  <strong>{{ preset.label }}</strong>
+                  <span>{{ preset.desc }}</span>
+                  <code>{{ preset.example }}</code>
+                </div>
+              </button>
+            </div>
+          </div>
+
+          <!-- Paso 2: Selector de Área / Módulo para auto-completar -->
+          <div class="preset-target-box">
+            <label class="field__label" for="permTargetSelect">
+              2. Selecciona el Área o Módulo para auto-completar
+              <span class="field__hint">(opcional — rellena clave, nombre y descripción automáticamente)</span>
+            </label>
+            <select
+              id="permTargetSelect"
+              class="field__input"
+              [ngModel]="selectedTarget"
+              [ngModelOptions]="{ standalone: true }"
+              (ngModelChange)="onTargetSelected($event)"
+            >
+              <option value="">-- Elegir área o módulo --</option>
+              <optgroup label="Áreas / Departamentos">
+                <option *ngFor="let area of areas" [value]="area.name">{{ area.name }}</option>
+              </optgroup>
+              <optgroup label="Módulos del Sistema">
+                <option *ngFor="let mod of systemModulesList" [value]="mod.value">{{ mod.label }}</option>
+              </optgroup>
+            </select>
+          </div>
+
           <div class="form-grid">
-            <div class="field field--full">
-              <label class="field__label" for="permKey">Clave * <span class="field__hint">(formato: modulo.accion)</span></label>
+            <div class="field">
+              <label class="field__label" for="permKey">Clave * <span class="field__hint">(modulo.accion)</span></label>
               <input
                 id="permKey"
                 class="field__input"
                 [class.field__input--error]="isInvalid('key')"
                 formControlName="key"
-                placeholder="ej: users.read"
+                placeholder="ej: finanzas.user_area"
                 type="text"
               />
               <span *ngIf="isInvalid('key')" class="field__error">{{ getError('key') }}</span>
             </div>
 
+            <div class="field">
+              <label class="field__label" for="permModule">Módulo / Área *</label>
+              <input
+                id="permModule"
+                class="field__input"
+                [class.field__input--error]="isInvalid('module')"
+                formControlName="module"
+                placeholder="Ej: Finanzas y Contabilidad o resources"
+                list="moduleList"
+                type="text"
+              />
+              <datalist id="moduleList">
+                <option *ngFor="let mod of systemModulesList" [value]="mod.value">{{ mod.label }}</option>
+                <option *ngFor="let area of areas" [value]="area.name">{{ area.name }} (Área)</option>
+              </datalist>
+              <span *ngIf="isInvalid('module')" class="field__error">{{ getError('module') }}</span>
+            </div>
+
             <div class="field field--full">
-              <label class="field__label" for="permName">Nombre *</label>
+              <label class="field__label" for="permName">Nombre legible *</label>
               <input
                 id="permName"
                 class="field__input"
                 [class.field__input--error]="isInvalid('name')"
                 formControlName="name"
-                placeholder="Ej: Consultar usuarios"
+                placeholder="Ej: Solo Lectura en Recursos"
                 type="text"
               />
               <span *ngIf="isInvalid('name')" class="field__error">{{ getError('name') }}</span>
             </div>
 
             <div class="field field--full">
-              <label class="field__label" for="permModule">
-                Módulo *
-                <span class="field__hint">(Usa el módulo del sistema o el nombre exacto del área)</span>
-              </label>
-              <input
-                id="permModule"
-                class="field__input"
-                [class.field__input--error]="isInvalid('module')"
-                formControlName="module"
-                placeholder="Ej: users o Recursos Humanos"
-                list="moduleList"
-                type="text"
-              />
-              <datalist id="moduleList">
-                <option value="users">users (Usuarios)</option>
-                <option value="roles">roles (Roles)</option>
-                <option value="areas">areas (Áreas)</option>
-                <option value="resources">resources (Recursos)</option>
-                <option value="audit">audit (Auditoría)</option>
-                <option *ngFor="let area of areas" [value]="area.name">{{ area.name }} (Área Departamental)</option>
-              </datalist>
-              <span *ngIf="isInvalid('module')" class="field__error">{{ getError('module') }}</span>
+              <label class="field__label" for="permDescription">Descripción <span class="field__hint">(qué puede hacer quien tenga este permiso)</span></label>
+              <textarea
+                id="permDescription"
+                class="field__textarea"
+                formControlName="description"
+                placeholder="Explica claramente qué acciones habilita este permiso..."
+                rows="2"
+              ></textarea>
             </div>
           </div>
 
