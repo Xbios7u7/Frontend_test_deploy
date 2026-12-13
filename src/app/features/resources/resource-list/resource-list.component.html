@@ -21,6 +21,10 @@
       <option value="">Todos los estados</option>
       <option *ngFor="let s of resourceStatuses" [value]="s">{{ statusLabel(s) }}</option>
     </select>
+    <select *ngIf="!isAreaScoped && !isUserScoped" class="filter-select" [ngModel]="filterAreaId" (ngModelChange)="onAreaChange($event)">
+      <option value="">Todas las áreas</option>
+      <option *ngFor="let a of availableAreas" [value]="a.id">{{ a.name }}</option>
+    </select>
   </div>
 
   <div class="card">
@@ -187,34 +191,61 @@
               Archivo o Imagen Adjunto
             </h4>
 
-            <!-- Archivo principal subido -->
-            <div *ngIf="selectedResource.originalFileName || selectedResource.s3Key" class="file-card">
-              <div class="file-icon-box">
-                <span class="material-icons">{{ getFileIcon(selectedResource.mimeType) }}</span>
-              </div>
-              <div class="file-info">
-                <strong class="file-name">{{ selectedResource.originalFileName || 'archivo-adjunto' }}</strong>
-                <div class="file-meta">
-                  <span class="file-size">{{ formatFileSize(selectedResource.fileSize) }}</span>
-                  <span *ngIf="selectedResource.mimeType" class="file-mime">{{ selectedResource.mimeType }}</span>
+            <!-- Archivos adjuntos (hasta 5) -->
+            <ng-container *ngIf="fileDetail?.files?.length; else singleFileFallback">
+              <div *ngFor="let f of fileDetail?.files" class="file-card">
+                <div class="file-icon-box">
+                  <span class="material-icons">{{ getFileIcon(f.mimeType) }}</span>
+                </div>
+                <div class="file-info">
+                  <strong class="file-name">{{ f.originalFileName || 'archivo-adjunto' }}</strong>
+                  <div class="file-meta">
+                    <span class="file-size">{{ formatFileSize(f.fileSize) }}</span>
+                    <span *ngIf="f.mimeType" class="file-mime">{{ f.mimeType }}</span>
+                  </div>
+                </div>
+                <div class="file-action">
+                  <button *ngIf="isImageMime(f.mimeType) && f.downloadUrl"
+                    type="button" class="btn-download btn-download--view" (click)="openImageViewer(f.downloadUrl, f.originalFileName || selectedResource.name)" title="Ver imagen completa">
+                    <span class="material-icons">visibility</span>
+                    Ver
+                  </button>
+                  <a *ngIf="f.downloadUrl" [href]="f.downloadUrl" target="_blank" download class="btn-download" title="Descargar archivo">
+                    <span class="material-icons">download</span>
+                    Descargar
+                  </a>
                 </div>
               </div>
-              <div class="file-action">
-                <button *ngIf="isImageMime(selectedResource.mimeType) && fileDetail?.downloadUrl"
-                  type="button" class="btn-download btn-download--view" (click)="openImageViewer(fileDetail?.downloadUrl, selectedResource.originalFileName || selectedResource.name)" title="Ver imagen completa">
-                  <span class="material-icons">visibility</span>
-                  Ver
-                </button>
-                <a *ngIf="fileDetail?.downloadUrl" [href]="fileDetail?.downloadUrl" target="_blank" download class="btn-download" title="Descargar archivo">
-                  <span class="material-icons">download</span>
-                  Descargar
-                </a>
-                <button *ngIf="!fileDetail?.downloadUrl" type="button" class="btn-download" (click)="triggerDownload(selectedResource)" title="Descargar archivo">
-                  <span class="material-icons">download</span>
-                  Descargar
-                </button>
+            </ng-container>
+            <ng-template #singleFileFallback>
+              <div *ngIf="selectedResource.originalFileName || selectedResource.s3Key" class="file-card">
+                <div class="file-icon-box">
+                  <span class="material-icons">{{ getFileIcon(selectedResource.mimeType) }}</span>
+                </div>
+                <div class="file-info">
+                  <strong class="file-name">{{ selectedResource.originalFileName || 'archivo-adjunto' }}</strong>
+                  <div class="file-meta">
+                    <span class="file-size">{{ formatFileSize(selectedResource.fileSize) }}</span>
+                    <span *ngIf="selectedResource.mimeType" class="file-mime">{{ selectedResource.mimeType }}</span>
+                  </div>
+                </div>
+                <div class="file-action">
+                  <button *ngIf="isImageMime(selectedResource.mimeType) && fileDetail?.downloadUrl"
+                    type="button" class="btn-download btn-download--view" (click)="openImageViewer(fileDetail?.downloadUrl, selectedResource.originalFileName || selectedResource.name)" title="Ver imagen completa">
+                    <span class="material-icons">visibility</span>
+                    Ver
+                  </button>
+                  <a *ngIf="fileDetail?.downloadUrl" [href]="fileDetail?.downloadUrl" target="_blank" download class="btn-download" title="Descargar archivo">
+                    <span class="material-icons">download</span>
+                    Descargar
+                  </a>
+                  <button *ngIf="!fileDetail?.downloadUrl" type="button" class="btn-download" (click)="triggerDownload(selectedResource)" title="Descargar archivo">
+                    <span class="material-icons">download</span>
+                    Descargar
+                  </button>
+                </div>
               </div>
-            </div>
+            </ng-template>
 
             <!-- Imagen de portada si existe -->
             <div *ngIf="imageDetail?.url || selectedResource.coverImageUrl" class="cover-card">

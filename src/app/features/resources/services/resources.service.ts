@@ -12,6 +12,17 @@ export type ResourceType =
 
 export type ResourceStatus = 'ACTIVE' | 'INACTIVE' | 'ARCHIVED';
 
+export interface ResourceAttachedFile {
+  id: string;
+  bucket?: string;
+  key?: string;
+  originalFileName: string;
+  mimeType: string;
+  fileSize: number;
+  downloadUrl?: string;
+  createdAt?: string;
+}
+
 export interface Resource {
   id: string;       // UUID
   areaId: string;
@@ -212,6 +223,15 @@ export class ResourcesService {
     return `${environment.apis.resources}/${prefix}/areas/${encodeURIComponent(area)}/resources/${id}/file`;
   }
 
+  private resolveFilesEndpoint(id: string, area?: string): string {
+    if (!area) {
+      return `${environment.apis.resources}/admin/resources/${id}/files`;
+    }
+    const isAreaAdmin = this.authService.isAreaAdmin();
+    const prefix = isAreaAdmin ? 'area-admin' : 'area-user';
+    return `${environment.apis.resources}/${prefix}/areas/${encodeURIComponent(area)}/resources/${id}/files`;
+  }
+
   private resolveImageEndpoint(id: string, area?: string): string {
     if (!area) {
       return `${environment.apis.resources}/admin/resources/${id}/image`;
@@ -223,12 +243,24 @@ export class ResourcesService {
 
   /**
    * PUT /admin/resources/:id/file o /area-admin/areas/:area/resources/:id/file
-   * Sube o reemplaza el archivo principal del recurso.
+   * Sube un archivo al recurso (hasta 5 archivos acumulados).
    */
   uploadFile(id: string, file: File, area?: string): Observable<any> {
     const formData = new FormData();
     formData.append('file', file, file.name);
     return this.http.put<any>(this.resolveFileEndpoint(id, area), formData);
+  }
+
+  /**
+   * POST /admin/resources/:id/files o /area-admin/areas/:area/resources/:id/files
+   * Sube uno o varios archivos al recurso (máximo 5 en total).
+   */
+  uploadFiles(id: string, files: File[], area?: string): Observable<ResourceAttachedFile[]> {
+    const formData = new FormData();
+    for (const file of files) {
+      formData.append('files', file, file.name);
+    }
+    return this.http.post<ResourceAttachedFile[]>(this.resolveFilesEndpoint(id, area), formData);
   }
 
   /**
@@ -257,10 +289,17 @@ export class ResourcesService {
   }
 
   /**
-   * DELETE — elimina el archivo principal.
+   * DELETE — elimina todos los archivos del recurso.
    */
   deleteFile(id: string, area?: string): Observable<void> {
     return this.http.delete<void>(this.resolveFileEndpoint(id, area));
+  }
+
+  /**
+   * DELETE — elimina un archivo específico por su ID.
+   */
+  deleteFileById(id: string, fileId: string, area?: string): Observable<void> {
+    return this.http.delete<void>(`${this.resolveFilesEndpoint(id, area)}/${encodeURIComponent(fileId)}`);
   }
 
   /**
@@ -276,13 +315,19 @@ export class ResourcesService {
   }
 
   /**
-   * GET — consulta contenido del archivo o enlace firmado.
+   * GET — consulta contenido de los archivos adjuntos o enlace firmado.
    */
-  getFile(id: string, area?: string): Observable<{ file?: any; downloadUrl?: string; url?: string; expiresIn?: number }> {
+  getFile(id: string, area?: string): Observable<{ file?: any; files?: ResourceAttachedFile[]; maxFiles?: number; downloadUrl?: string; url?: string; expiresIn?: number }> {
     return this.http.get<any>(this.resolveFileEndpoint(id, area)).pipe(
       map((res) => {
         if (res?.downloadUrl) {
           res.downloadUrl = this.normalizeMediaUrl(res.downloadUrl);
+        }
+        if (Array.isArray(res?.files)) {
+          res.files = res.files.map((f: ResourceAttachedFile) => ({
+            ...f,
+            downloadUrl: this.normalizeMediaUrl(f.downloadUrl),
+          }));
         }
         return res;
       })

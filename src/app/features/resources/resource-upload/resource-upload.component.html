@@ -11,33 +11,37 @@
 
   <div *ngIf="!isLoading && resource" class="upload-grid">
 
-    <!-- ── Archivo principal ── -->
+    <!-- ── Archivos adjuntos (hasta 5) ── -->
     <div class="card upload-card">
       <div class="card-header-flex">
         <h3 class="card-title">
           <span class="material-icons">attach_file</span>
-          Archivo principal
+          Archivos adjuntos ({{ attachedFiles.length }} / {{ maxFiles }})
         </h3>
-        <button *ngIf="resource.originalFileName" type="button" class="btn-text-danger" (click)="removeFile()" title="Eliminar archivo">
-          <span class="material-icons">delete</span> Eliminar
+        <button *ngIf="attachedFiles.length > 0" type="button" class="btn-text-danger" (click)="removeFile()" title="Eliminar todos los archivos">
+          <span class="material-icons">delete_sweep</span> Eliminar todos
         </button>
       </div>
 
-      <!-- Estado actual -->
-      <div *ngIf="resource.originalFileName" class="current-file">
+      <!-- Lista de archivos subidos -->
+      <div *ngFor="let f of attachedFiles" class="current-file">
         <span class="material-icons current-file__file-icon">insert_drive_file</span>
         <div class="current-file__details">
-          <span class="current-file__name">{{ resource.originalFileName }}</span>
-          <span class="current-file__meta">{{ resource.mimeType }} · {{ formatSize(resource.fileSize) }}</span>
+          <span class="current-file__name">{{ f.originalFileName }}</span>
+          <span class="current-file__meta">{{ f.mimeType }} · {{ formatSize(f.fileSize) }}</span>
         </div>
-        <a *ngIf="fileDownloadUrl" [href]="fileDownloadUrl" target="_blank" download class="btn-action-icon" title="Descargar archivo">
+        <a *ngIf="f.downloadUrl" [href]="f.downloadUrl" target="_blank" download class="btn-action-icon" title="Descargar archivo">
           <span class="material-icons">download</span>
         </a>
+        <button type="button" class="btn-text-danger" (click)="removeSingleFile(f)" title="Eliminar este archivo">
+          <span class="material-icons">delete</span>
+        </button>
       </div>
-      <p *ngIf="!resource.originalFileName" class="no-file">Sin archivo subido</p>
+      <p *ngIf="attachedFiles.length === 0" class="no-file">Sin archivos subidos (máximo {{ maxFiles }} archivos)</p>
 
       <!-- Zona drop -->
       <div
+        *ngIf="attachedFiles.length < maxFiles"
         class="drop-zone"
         [class.drop-zone--dragging]="isDraggingFile"
         [class.drop-zone--loading]="isUploadingFile"
@@ -47,17 +51,20 @@
       >
         <div *ngIf="!isUploadingFile">
           <span class="material-icons drop-zone__icon">cloud_upload</span>
-          <p class="drop-zone__text">Arrastra un archivo aquí o</p>
+          <p class="drop-zone__text">Arrastra hasta {{ maxFiles - attachedFiles.length }} archivo(s) aquí o</p>
           <label class="btn btn--primary drop-zone__btn">
-            Seleccionar archivo
-            <input type="file" id="mainFileInput" hidden (change)="onFileSelected($event)" />
+            Seleccionar archivo(s)
+            <input type="file" id="mainFileInput" multiple hidden (change)="onFileSelected($event)" />
           </label>
         </div>
         <div *ngIf="isUploadingFile" class="drop-zone__uploading">
           <div class="spinner"></div>
-          <span>Subiendo archivo...</span>
+          <span>Subiendo archivo(s)...</span>
         </div>
       </div>
+      <p *ngIf="attachedFiles.length >= maxFiles" class="no-file">
+        Límite máximo de {{ maxFiles }} archivos alcanzado. Elimina uno para subir otro.
+      </p>
     </div>
 
     <!-- ── Imagen de portada ── -->

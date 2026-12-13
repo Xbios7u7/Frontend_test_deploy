@@ -4,7 +4,7 @@ import { FormsModule, ReactiveFormsModule, FormBuilder, FormGroup, Validators } 
 import { Router, ActivatedRoute } from '@angular/router';
 import { Subject, debounceTime, distinctUntilChanged, takeUntil } from 'rxjs';
 
-import { ResourcesService, Resource, ResourceType, ResourceStatus, CreateResourceDto, UpdateResourceDto } from '../services/resources.service';
+import { ResourcesService, Resource, ResourceAttachedFile, ResourceType, ResourceStatus, CreateResourceDto, UpdateResourceDto } from '../services/resources.service';
 import { AreasService, Area } from '../../areas/services/areas.service';
 import { UsersService } from '../../users/services/users.service';
 import { PageHeaderComponent } from '../../../shared/components/page-header/page-header.component';
@@ -45,6 +45,7 @@ export default class ResourceListComponent implements OnInit, OnDestroy {
   searchTerm = '';
   filterType: ResourceType | '' = '';
   filterStatus: ResourceStatus | '' = '';
+  filterAreaId = '';
 
   readonly resourceTypes: ResourceType[] = ['DOCUMENT', 'FILE', 'LINK', 'IMAGE', 'VIDEO', 'SOFTWARE', 'LICENSE', 'EQUIPMENT', 'OTHER'];
   readonly resourceStatuses: ResourceStatus[] = ['ACTIVE', 'INACTIVE', 'ARCHIVED'];
@@ -63,7 +64,7 @@ export default class ResourceListComponent implements OnInit, OnDestroy {
   isModalOpen = false;
   selectedResource: Resource | null = null;
   isLoadingDetail = false;
-  fileDetail: { file?: any; downloadUrl?: string; url?: string; expiresIn?: number } | null = null;
+  fileDetail: { file?: any; files?: ResourceAttachedFile[]; maxFiles?: number; downloadUrl?: string; url?: string; expiresIn?: number } | null = null;
   imageDetail: { url?: string; expiresIn?: number } | null = null;
   fileFetchNotice: string | null = null;
   copiedId = false;
@@ -105,7 +106,6 @@ export default class ResourceListComponent implements OnInit, OnDestroy {
   ngOnInit(): void {
     this.detectScope();
     this.buildResourceForm();
-    this.loadAvailableAreas();
     this.loadCatalogs();
     this.loadData();
     this.searchInput$
@@ -131,6 +131,7 @@ export default class ResourceListComponent implements OnInit, OnDestroy {
     if (!this.isAreaScoped && !this.isUserScoped) {
       this.areasService.findAll({ limit: 100 }).subscribe({
         next: (res) => {
+          this.availableAreas = res.data.filter((a) => a.isActive);
           res.data.forEach((a) => this.areaMap.set(a.id, a.name));
         },
         error: () => {},
@@ -207,6 +208,7 @@ export default class ResourceListComponent implements OnInit, OnDestroy {
       q: this.searchTerm || undefined,
       type: this.filterType || undefined,
       status: this.filterStatus || undefined,
+      areaId: (!this.isAreaScoped && !this.isUserScoped && this.filterAreaId) ? this.filterAreaId : undefined,
     };
 
     const areaId = this.authService.userAreaId();
@@ -243,6 +245,7 @@ export default class ResourceListComponent implements OnInit, OnDestroy {
   onSearch(term: string): void { this.searchInput$.next(term); }
   onTypeChange(value: string): void { this.filterType = value as ResourceType | ''; this.page = 1; this.loadData(); }
   onStatusChange(value: string): void { this.filterStatus = value as ResourceStatus | ''; this.page = 1; this.loadData(); }
+  onAreaChange(value: string): void { this.filterAreaId = value; this.page = 1; this.loadData(); }
 
   /* ════════════ modal de formulario (crear / editar) ════════════ */
 
@@ -472,9 +475,6 @@ export default class ResourceListComponent implements OnInit, OnDestroy {
     this.imageDetail = null;
     this.fileFetchNotice = null;
 
-    // Carga medios adjuntos inmediatamente
-    this.loadAttachedMedia(r);
-
     const areaId = this.authService.userAreaId();
     let fetch$;
     if (this.isAreaScoped && areaId) {
@@ -487,12 +487,15 @@ export default class ResourceListComponent implements OnInit, OnDestroy {
 
     fetch$.subscribe({
       next: (fresh) => {
-        if (fresh) {
-          this.selectedResource = { ...this.selectedResource, ...fresh };
-          this.loadAttachedMedia(fresh);
+        const resolved = fresh ? { ...this.selectedResource!, ...fresh } : this.selectedResource!;
+        this.selectedResource = resolved;
+        this.loadAttachedMedia(resolved);
+      },
+      error: () => {
+        if (this.selectedResource) {
+          this.loadAttachedMedia(this.selectedResource);
         }
       },
-      error: () => {},
     });
   }
 

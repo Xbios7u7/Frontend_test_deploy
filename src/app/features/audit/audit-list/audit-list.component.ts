@@ -161,9 +161,29 @@ export default class AuditListComponent implements OnInit, OnDestroy {
     this.isLoading = true;
     const useClientFilter = this.hasClientRefinement;
 
+    if (useClientFilter) {
+      this.fetchAllMatchingLogs(5)
+        .then((filtered) => {
+          this.allLogs = filtered;
+          this.total = filtered.length;
+          this.totalPages = Math.max(1, Math.ceil(this.total / this.limit));
+          if (this.page > this.totalPages) {
+            this.page = 1;
+          }
+          const start = (this.page - 1) * this.limit;
+          this.auditLogs = filtered.slice(start, start + this.limit);
+          this.isLoading = false;
+        })
+        .catch(() => {
+          this.showAlert('error', 'Error al cargar los registros de auditoría.');
+          this.isLoading = false;
+        });
+      return;
+    }
+
     const params: any = {
-      page: useClientFilter ? 1 : this.page,
-      limit: useClientFilter ? 100 : this.limit,
+      page: this.page,
+      limit: this.limit,
       action: this.actionFilter || undefined,
       entity: this.moduleFilter === 'http' ? 'http' : undefined,
       createdFrom: bounds.createdFrom,
@@ -173,13 +193,9 @@ export default class AuditListComponent implements OnInit, OnDestroy {
 
     const handleResponse = (res: { data: AuditLog[]; total: number; totalPages: number }) => {
       this.allLogs = res.data || [];
-      if (useClientFilter) {
-        this.applyClientFilters();
-      } else {
-        this.auditLogs = this.allLogs;
-        this.total = res.total;
-        this.totalPages = res.totalPages;
-      }
+      this.auditLogs = this.allLogs;
+      this.total = res.total;
+      this.totalPages = res.totalPages;
       this.isLoading = false;
     };
 

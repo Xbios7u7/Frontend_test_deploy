@@ -2,7 +2,7 @@ import { Component, OnInit, HostListener, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute, Router } from '@angular/router';
 
-import { ResourcesService, Resource } from '../services/resources.service';
+import { ResourcesService, Resource, ResourceAttachedFile } from '../services/resources.service';
 import { PageHeaderComponent } from '../../../shared/components/page-header/page-header.component';
 import { AuthService } from '../../../core/auth';
 
@@ -29,6 +29,8 @@ export default class ResourceUploadComponent implements OnInit {
   coverPreviewUrl: string | null = null;
   activeImageViewerUrl: string | null = null;
   fileDownloadUrl: string | null = null;
+  attachedFiles: ResourceAttachedFile[] = [];
+  maxFiles = 5;
   alert: { type: 'success' | 'error'; message: string } | null = null;
   resourceId = '';
   isAreaScoped = false;
@@ -90,20 +92,48 @@ export default class ResourceUploadComponent implements OnInit {
         this.resource = r;
         this.isLoading = false;
 
-        // Cargar downloadUrl si existe archivo o link
+        // Cargar archivos adjuntos o link
         if (r.url && !r.s3Key && !r.originalFileName) {
           this.fileDownloadUrl = r.url;
+          this.attachedFiles = [];
         } else if (r.originalFileName || r.s3Key) {
           this.resourcesService.getFile(this.resourceId, areaId).subscribe({
             next: (fileRes) => {
               this.fileDownloadUrl = fileRes.downloadUrl ?? fileRes.url ?? null;
+              if (fileRes.maxFiles) this.maxFiles = fileRes.maxFiles;
+              if (Array.isArray(fileRes.files) && fileRes.files.length > 0) {
+                this.attachedFiles = fileRes.files;
+              } else if (r.originalFileName) {
+                this.attachedFiles = [
+                  {
+                    id: 'legacy',
+                    originalFileName: r.originalFileName,
+                    mimeType: r.mimeType ?? 'application/octet-stream',
+                    fileSize: r.fileSize ?? 0,
+                    downloadUrl: this.fileDownloadUrl ?? undefined,
+                  },
+                ];
+              } else {
+                this.attachedFiles = [];
+              }
             },
             error: () => {
               this.fileDownloadUrl = null;
+              this.attachedFiles = r.originalFileName
+                ? [
+                    {
+                      id: 'legacy',
+                      originalFileName: r.originalFileName,
+                      mimeType: r.mimeType ?? 'application/octet-stream',
+                      fileSize: r.fileSize ?? 0,
+                    },
+                  ]
+                : [];
             },
           });
         } else {
           this.fileDownloadUrl = null;
+          this.attachedFiles = [];
         }
 
         // Cargar portada si existe
@@ -141,45 +171,82 @@ export default class ResourceUploadComponent implements OnInit {
   onFileDrop(e: DragEvent): void {
     e.preventDefault();
     this.isDraggingFile = false;
-    const file = e.dataTransfer?.files[0];
-    if (file) this.uploadFile(file);
+    const files = e.dataTransfer?.files ? Array.from(e.dataTransfer.files) : [];
+    if (files.length > 0) this.uploadFiles(files);
   }
 
   onFileSelected(e: Event): void {
     const input = e.target as HTMLInputElement;
-    const file = input.files?.[0];
-    if (file) {
-      this.uploadFile(file);
+    const files = input.files ? Array.from(input.files) : [];
+    if (files.length > 0) {
+      this.uploadFiles(files);
       input.value = '';
     }
   }
 
   uploadFile(file: File): void {
+    this.uploadFiles([file]);
+  }
+
+  uploadFiles(files: File[]): void {
+    const remaining = Math.max(0, this.maxFiles - this.attachedFiles.length);
+    if (remaining === 0) {
+      this.showAlert('error', `Este recurso ya alcanzó el límite máximo de ${this.maxFiles} archivos.`);
+      return;
+    }
+    if (files.length > remaining) {
+      this.showAlert(
+        'error',
+        `Solo puedes agregar ${remaining} archivo(s) más (límite máximo: ${this.maxFiles}).`
+      );
+      return;
+    }
+
     this.isUploadingFile = true;
     const areaId = this.getEffectiveArea();
-    this.resourcesService.uploadFile(this.resourceId, file, areaId).subscribe({
+    this.resourcesService.uploadFiles(this.resourceId, files, areaId).subscribe({
       next: () => {
         this.isUploadingFile = false;
-        this.showAlert('success', 'Archivo subido correctamente.');
+        this.showAlert(
+          'success',
+          files.length === 1
+            ? 'Archivo subido correctamente.'
+            : `Se subieron ${files.length} archivos correctamente.`
+        );
         this.loadResource();
       },
       error: (err) => {
         this.isUploadingFile = false;
-        const msg = err.error?.message || 'Error al subir el archivo.';
+        const msg = err.error?.message || 'Error al subir los archivos.';
         this.showAlert('error', Array.isArray(msg) ? msg.join(', ') : msg);
       },
     });
   }
 
-  removeFile(): void {
-    if (!confirm('¿Deseas eliminar el archivo principal de este recurso?')) return;
+  removeSingleFile(file: ResourceAttachedFile): void {
+    if (!confirm(`¿Deseas eliminar el archivo "${file.originalFileName}"?`)) return;
     const areaId = this.getEffectiveArea();
-    this.resourcesService.deleteFile(this.resourceId, areaId).subscribe({
+    const req$ = file.id && file.id !== 'legacy'
+      ? this.resourcesService.deleteFileById(this.resourceId, file.id, areaId)
+      : this.resourcesService.deleteFile(this.resourceId, areaId);
+    req$.subscribe({
       next: () => {
         this.showAlert('success', 'Archivo eliminado.');
         this.loadResource();
       },
       error: () => this.showAlert('error', 'Error al eliminar el archivo.'),
+    });
+  }
+
+  removeFile(): void {
+    if (!confirm('¿Deseas eliminar todos los archivos adjuntos de este recurso?')) return;
+    const areaId = this.getEffectiveArea();
+    this.resourcesService.deleteFile(this.resourceId, areaId).subscribe({
+      next: () => {
+        this.showAlert('success', 'Archivos eliminados.');
+        this.loadResource();
+      },
+      error: () => this.showAlert('error', 'Error al eliminar los archivos.'),
     });
   }
 
